@@ -36,11 +36,11 @@ import type {
   TownshipRecord,
 } from './types';
 
-const STORAGE_KEY = 'taiwan-landlord-lab:state:v1';
+const STORAGE_KEY = 'taiwan-landlord-lab:state:v2';
 
 interface PersistedState {
   cases: PropertyCase[];
-  activeCaseId: string;
+  activeCaseId: string | null;
   scoringWeights: ScoringWeights;
   weightPreset: ScoringWeightPresetId | 'custom';
   berlinSyncedMap: Record<string, SpatialUpsideSync>;
@@ -50,7 +50,7 @@ interface PersistedState {
 function loadPersistedState(): PersistedState {
   const fallback: PersistedState = {
     cases: DEFAULT_CASES,
-    activeCaseId: DEFAULT_CASES[0]?.id ?? 'daying-empire',
+    activeCaseId: DEFAULT_CASES[0]?.id ?? null,
     scoringWeights: { ...DEFAULT_SCORING_WEIGHTS },
     weightPreset: 'balanced',
     berlinSyncedMap: {},
@@ -61,16 +61,13 @@ function loadPersistedState(): PersistedState {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw) as Partial<PersistedState>;
-    const validCases =
-      Array.isArray(parsed.cases) && parsed.cases.length > 0
-        ? parsed.cases
-        : DEFAULT_CASES;
+    const validCases = Array.isArray(parsed.cases) ? parsed.cases : DEFAULT_CASES;
     const activeExists = validCases.some((c) => c.id === parsed.activeCaseId);
     return {
       cases: validCases,
       activeCaseId: activeExists
         ? (parsed.activeCaseId as string)
-        : validCases[0].id,
+        : (validCases[0]?.id ?? null),
       scoringWeights: parsed.scoringWeights ?? { ...DEFAULT_SCORING_WEIGHTS },
       weightPreset: parsed.weightPreset ?? 'balanced',
       berlinSyncedMap: parsed.berlinSyncedMap ?? {},
@@ -86,9 +83,10 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<TabId>('overview');
   const [cases, setCases] = useState<PropertyCase[]>(initialState.cases);
-  const [activeCaseId, setActiveCaseId] = useState<string>(
+  const [activeCaseId, setActiveCaseId] = useState<string | null>(
     initialState.activeCaseId
   );
+  const [openAddModalSignal, setOpenAddModalSignal] = useState<number>(0);
   const [scoringWeights, setScoringWeights] = useState<ScoringWeights>(
     initialState.scoringWeights
   );
@@ -159,31 +157,29 @@ export function App() {
     includeSpatialUpside,
   ]);
 
-  const activeCase = useMemo(
-    () => cases.find((c) => c.id === activeCaseId) ?? cases[0] ?? DEFAULT_CASES[0],
+  const activeCase: PropertyCase | null = useMemo(
+    () => cases.find((c) => c.id === activeCaseId) ?? cases[0] ?? null,
     [cases, activeCaseId]
   );
 
-  const benchmarkCase = useMemo(() => {
-    const otherBenchmark = cases.find(
-      (c) => c.isBenchmark && c.id !== activeCase.id
-    );
-    if (otherBenchmark) return otherBenchmark;
+  const benchmarkCase: PropertyCase | null = useMemo(() => {
+    if (!activeCase) return null;
     return cases.find((c) => c.id !== activeCase.id) ?? null;
-  }, [cases, activeCase.id]);
+  }, [cases, activeCase]);
 
   const townships = dataset?.townships ?? [];
 
-  const activeTownship = useMemo(
-    () =>
+  const activeTownship = useMemo(() => {
+    if (!activeCase) return null;
+    return (
       findTownshipByName(
         townships,
         activeCase.county,
         activeCase.township,
         activeCase.townId
-      ) ?? null,
-    [townships, activeCase.county, activeCase.township, activeCase.townId]
-  );
+      ) ?? null
+    );
+  }, [townships, activeCase]);
 
   const benchmarkTownship = useMemo(() => {
     if (!benchmarkCase) return null;
@@ -216,7 +212,7 @@ export function App() {
   );
 
   const activeSyncedUpside = useMemo(
-    () => lookupSyncedUpside(activeCase, activeTownship),
+    () => (activeCase ? lookupSyncedUpside(activeCase, activeTownship) : null),
     [lookupSyncedUpside, activeCase, activeTownship]
   );
 
@@ -229,9 +225,11 @@ export function App() {
   );
 
   // Active case evaluations
-  const activeScenario =
-    activeCase.scenarios[activeCase.activeScenarioIndex] ??
-    activeCase.scenarios[0];
+  const activeScenario = activeCase
+    ? (activeCase.scenarios[activeCase.activeScenarioIndex] ??
+        activeCase.scenarios[0] ??
+        null)
+    : null;
 
   const activeUpsidePct =
     activeSyncedUpside && includeSpatialUpside
@@ -239,34 +237,38 @@ export function App() {
       : 0;
 
   const activeScenarioResult = useMemo(
-    () => evaluatePartitionScenario(activeScenario, activeUpsidePct),
+    () =>
+      activeScenario
+        ? evaluatePartitionScenario(activeScenario, activeUpsidePct)
+        : null,
     [activeScenario, activeUpsidePct]
   );
 
   const activeIncomeCapResult = useMemo(
-    () => evaluateIncomeCap(activeCase.incomeCap),
-    [activeCase.incomeCap]
+    () => (activeCase ? evaluateIncomeCap(activeCase.incomeCap) : null),
+    [activeCase]
   );
 
-  const activeScoreResult = useMemo(
-    () =>
-      evaluatePropertyScore(
-        activeCase,
-        activeScenarioResult,
-        activeIncomeCapResult,
-        activeTownship,
-        activeSyncedUpside,
-        scoringWeights
-      ),
-    [
+  const activeScoreResult = useMemo(() => {
+    if (!activeCase || !activeScenarioResult || !activeIncomeCapResult) {
+      return null;
+    }
+    return evaluatePropertyScore(
       activeCase,
       activeScenarioResult,
       activeIncomeCapResult,
       activeTownship,
       activeSyncedUpside,
-      scoringWeights,
-    ]
-  );
+      scoringWeights
+    );
+  }, [
+    activeCase,
+    activeScenarioResult,
+    activeIncomeCapResult,
+    activeTownship,
+    activeSyncedUpside,
+    scoringWeights,
+  ]);
 
   // Benchmark case evaluations
   const benchmarkScenarioResult = useMemo(() => {
@@ -311,11 +313,31 @@ export function App() {
   // Handlers
   const handleUpdateActiveCase = useCallback(
     (patch: Partial<PropertyCase>) => {
+      if (!activeCase) return;
       setCases((prev) =>
         prev.map((c) => (c.id === activeCase.id ? { ...c, ...patch } : c))
       );
     },
-    [activeCase.id]
+    [activeCase]
+  );
+
+  const handleSelectAddressOrPoint = useCallback(
+    (lat: number, lng: number, label: string, town: TownshipRecord) => {
+      const created = createBlankPropertyCase(town, {
+        name: label || `${town.town}選點分析`,
+        address: label || town.fullName,
+        lat,
+        lng,
+      });
+      setCases((prev) => [created, ...prev]);
+      setActiveCaseId(created.id);
+      setToast({
+        message: `已建立「${created.name}」（${town.fullName}）並自動帶入實登均價 ${town.saleUnitPriceMedian.toFixed(1)} 萬/坪`,
+        actionTab: 'overview',
+        actionLabel: '檢視六維評分總覽',
+      });
+    },
+    []
   );
 
   const handleCreateCase = useCallback(
@@ -436,6 +458,7 @@ export function App() {
       totalPing?: number;
       targetRooms?: number;
     }) => {
+      if (!activeCase) return;
       setCases((prev) =>
         prev.map((c) => {
           if (c.id !== activeCase.id) return c;
@@ -474,7 +497,7 @@ export function App() {
         })
       );
     },
-    [activeCase.id]
+    [activeCase]
   );
 
   const handleDuplicateCase = useCallback(
@@ -496,15 +519,18 @@ export function App() {
 
   const handleDeleteCase = useCallback(
     (id: string) => {
-      if (cases.length <= 1) return;
       const remaining = cases.filter((c) => c.id !== id);
       setCases(remaining);
-      if (activeCaseId === id && remaining.length > 0) {
-        setActiveCaseId(remaining[0].id);
+      if (activeCaseId === id) {
+        setActiveCaseId(remaining[0]?.id ?? null);
       }
     },
     [cases, activeCaseId]
   );
+
+  const handleOpenAddModal = useCallback(() => {
+    setOpenAddModalSignal((n) => n + 1);
+  }, []);
 
   const handleApplyWeightPreset = useCallback((presetId: ScoringWeightPresetId) => {
     setWeightPreset(presetId);
@@ -576,6 +602,7 @@ export function App() {
       datasetSources={dataset?.dataSources ?? []}
       datasetProvenance={dataset?.provenance ?? null}
       syncedUpside={activeSyncedUpside}
+      openAddModalSignal={openAddModalSignal}
     >
       {datasetError && (
         <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs text-rose-200">
@@ -647,6 +674,7 @@ export function App() {
           onDuplicateCase={handleDuplicateCase}
           onDeleteCase={handleDeleteCase}
           onNavigateTab={setActiveTab}
+          onOpenAddModal={handleOpenAddModal}
           onQuickAnalyzeAddress={handleQuickAnalyzeAddress}
           onQuickOverrideCaseSpecs={handleQuickOverrideCaseSpecs}
           isGeocodingAddress={isGeocodingAddress}
@@ -658,6 +686,7 @@ export function App() {
         <SiteAnd3DStudio
           activeCase={activeCase}
           onUpdateCase={handleUpdateActiveCase}
+          onSelectAddressOrPoint={handleSelectAddressOrPoint}
           townships={townships}
           townsGeoJson={dataset?.townsGeoJson ?? null}
           provenance={dataset?.provenance ?? null}
@@ -673,6 +702,9 @@ export function App() {
           onToggleSpatialUpside={setIncludeSpatialUpside}
           onUpdateCase={handleUpdateActiveCase}
           onNavigateTab={setActiveTab}
+          onOpenAddModal={handleOpenAddModal}
+          onQuickAnalyzeAddress={handleQuickAnalyzeAddress}
+          isGeocodingAddress={isGeocodingAddress}
         />
       )}
 

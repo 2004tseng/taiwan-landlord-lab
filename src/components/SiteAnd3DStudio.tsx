@@ -47,12 +47,27 @@ import { findTownshipAtPoint, geocodeTaiwanAddress } from '../engines/gisParser'
 import { haversineKm } from '../engines/regionalEngine';
 
 export interface SiteAnd3DStudioProps {
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   onUpdateCase: (patch: Partial<PropertyCase>) => void;
+  onSelectAddressOrPoint?: (
+    lat: number,
+    lng: number,
+    label: string,
+    town: TownshipRecord
+  ) => void;
+  onCreateCaseFromLocation?: (payload: {
+    lat: number;
+    lng: number;
+    address: string;
+    label: string;
+    township: TownshipRecord;
+  }) => void;
   townships: TownshipRecord[];
   townsGeoJson: GeoJSON.FeatureCollection | null;
   provenance?: DataProvenance | null;
 }
+
+const DEFAULT_MAP_CENTER: [number, number] = [25.033, 121.565];
 
 type BaseMapId = 'nlsc_emap' | 'nlsc_dark' | 'osm';
 type LayoutMode = 'split' | 'map' | '3d';
@@ -226,16 +241,16 @@ function attachClipPlaneToObject(
 }
 
 /**
- * Builds the procedural "大英帝國 5F 隔套示意模型" architectural 3D building
+ * Builds the procedural "標準 5F 透天隔套示意模型（預設範例）" architectural 3D building
  * showcasing front courtyard parking, 1F-5F partitioned studio rooms, bathrooms,
  * central staircase core, exterior glazing, balconies, and rooftop water tank.
  */
-function buildProceduralDayingBuilding(clipPlane: THREE.Plane): {
+function buildProcedural5FBuilding(clipPlane: THREE.Plane): {
   group: THREE.Group;
   stats: ModelStats;
 } {
   const group = new THREE.Group();
-  group.name = 'DayingEmpire5FDemo';
+  group.name = 'Standard5FTownhouseDemo';
 
   const makeMat = (
     color: number,
@@ -466,7 +481,7 @@ function buildProceduralDayingBuilding(clipPlane: THREE.Plane): {
   return {
     group,
     stats: {
-      name: '大英帝國 5F 隔套示意模型',
+      name: '標準 5F 透天隔套示意模型（預設範例）',
       format: 'demo',
       width: Number(W.toFixed(1)),
       depth: Number(D.toFixed(1)),
@@ -482,10 +497,25 @@ function buildProceduralDayingBuilding(clipPlane: THREE.Plane): {
 export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
   activeCase,
   onUpdateCase,
+  onSelectAddressOrPoint,
+  onCreateCaseFromLocation,
   townships,
   townsGeoJson,
   provenance,
 }) => {
+  // Preview exploration pin when no PropertyCase is active yet
+  const [previewPin, setPreviewPin] = useState<{
+    lat: number;
+    lng: number;
+    label: string;
+    town: TownshipRecord | null;
+  } | null>(null);
+
+  const effectiveLat = activeCase?.lat ?? previewPin?.lat ?? DEFAULT_MAP_CENTER[0];
+  const effectiveLng = activeCase?.lng ?? previewPin?.lng ?? DEFAULT_MAP_CENTER[1];
+  const effectiveCounty = activeCase?.county ?? previewPin?.town?.county ?? '臺北市';
+  const effectiveTownshipName = activeCase?.township ?? previewPin?.town?.town ?? '信義區';
+  const effectiveTownId = activeCase?.townId ?? previewPin?.town?.townId;
   // Layout mode
   const [layoutMode, setLayoutMode] = useState<LayoutMode>('split');
 
@@ -541,7 +571,7 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isLoadingModel, setIsLoadingModel] = useState<boolean>(false);
   const [modelStats, setModelStats] = useState<ModelStats>({
-    name: '大英帝國 5F 隔套示意模型',
+    name: '標準 5F 透天隔套示意模型（預設範例）',
     format: 'demo',
     width: 5.8,
     depth: 12.6,
@@ -556,26 +586,26 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
   const nearestLandmarks = useMemo(() => {
     return TAIWAN_LANDMARKS.map((lm) => ({
       ...lm,
-      distKm: haversineKm(activeCase.lat, activeCase.lng, lm.lat, lm.lng),
+      distKm: haversineKm(effectiveLat, effectiveLng, lm.lat, lm.lng),
     }))
       .sort((a, b) => a.distKm - b.distKm)
       .slice(0, 6);
-  }, [activeCase.lat, activeCase.lng]);
+  }, [effectiveLat, effectiveLng]);
 
   // Active township record
   const activeTownship = useMemo(() => {
-    if (activeCase.townId) {
-      const byId = townships.find((t) => t.townId === activeCase.townId);
+    if (effectiveTownId) {
+      const byId = townships.find((t) => t.townId === effectiveTownId);
       if (byId) return byId;
     }
     return (
       townships.find(
         (t) =>
-          t.county === activeCase.county &&
-          t.town === activeCase.township
+          t.county === effectiveCounty &&
+          t.town === effectiveTownshipName
       ) ?? null
     );
-  }, [townships, activeCase.townId, activeCase.county, activeCase.township]);
+  }, [townships, effectiveTownId, effectiveCounty, effectiveTownshipName]);
 
   // Update map click handler ref so Leaflet listener never uses stale state
   clickCallbackRef.current = (lat: number, lng: number) => {
@@ -584,21 +614,47 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
     const roundedLng = Number(lng.toFixed(5));
     const matched = findTownshipAtPoint(roundedLat, roundedLng, townships, townsGeoJson);
     if (matched) {
-      onUpdateCase({
-        lat: roundedLat,
-        lng: roundedLng,
-        county: matched.county,
-        township: matched.town,
-        townId: matched.townId,
-      });
+      if (activeCase) {
+        onUpdateCase({
+          lat: roundedLat,
+          lng: roundedLng,
+          county: matched.county,
+          township: matched.town,
+          townId: matched.townId,
+        });
+      } else {
+        setPreviewPin({
+          lat: roundedLat,
+          lng: roundedLng,
+          label: `${matched.fullName} 地圖選點`,
+          town: matched,
+        });
+        onSelectAddressOrPoint?.(roundedLat, roundedLng, matched.fullName, matched);
+        onCreateCaseFromLocation?.({
+          lat: roundedLat,
+          lng: roundedLng,
+          address: matched.fullName,
+          label: `${matched.town}自選基地`,
+          township: matched,
+        });
+      }
       setLastPickedInfo(
         `已鎖定 ${matched.fullName}（${roundedLat}, ${roundedLng}）｜實價中位數 ${matched.saleUnitPriceMedian.toFixed(1)} 萬/坪`
       );
     } else {
-      onUpdateCase({
-        lat: roundedLat,
-        lng: roundedLng,
-      });
+      if (activeCase) {
+        onUpdateCase({
+          lat: roundedLat,
+          lng: roundedLng,
+        });
+      } else {
+        setPreviewPin({
+          lat: roundedLat,
+          lng: roundedLng,
+          label: `自選座標 (${roundedLat}, ${roundedLng})`,
+          town: null,
+        });
+      }
       setLastPickedInfo(`已更新座標（${roundedLat}, ${roundedLng}）`);
     }
   };
@@ -611,8 +667,8 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
     if (!container) return;
 
     const map = L.map(container, {
-      center: [activeCase.lat, activeCase.lng],
-      zoom: 15,
+      center: [effectiveLat, effectiveLng],
+      zoom: activeCase ? 15 : 12,
       zoomControl: true,
       preferCanvas: true,
     });
@@ -727,7 +783,7 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
         { radius: 3000, color: '#f59e0b', label: '3km 通勤圈' },
       ];
       rings.forEach((r) => {
-        L.circle([activeCase.lat, activeCase.lng], {
+        L.circle([effectiveLat, effectiveLng], {
           radius: r.radius,
           color: r.color,
           weight: 1.5,
@@ -749,39 +805,47 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
       iconAnchor: [14, 14],
     });
 
-    const marker = L.marker([activeCase.lat, activeCase.lng], { icon: pinIcon });
-    marker.bindPopup(
-      `<div style="min-width:200px;color:#0f172a;font-size:12px;line-height:1.5;">
-        <div style="font-weight:700;font-size:13px;margin-bottom:4px;">${activeCase.name}</div>
-        <div style="color:#475569;">${activeCase.county}${activeCase.township} · ${activeCase.address}</div>
-        <div style="margin-top:6px;display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:4px;">
-          <span>開價 <b>${activeCase.askingPriceWan.toLocaleString()} 萬</b></span>
-          <span>${activeCase.totalPing} 坪</span>
-        </div>
-        <div style="font-size:11px;color:#64748b;margin-top:2px;">座標：${activeCase.lat.toFixed(5)}, ${activeCase.lng.toFixed(5)}</div>
-      </div>`
-    );
+    const marker = L.marker([effectiveLat, effectiveLng], { icon: pinIcon });
+    if (activeCase) {
+      marker.bindPopup(
+        `<div style="min-width:200px;color:#0f172a;font-size:12px;line-height:1.5;">
+          <div style="font-weight:700;font-size:13px;margin-bottom:4px;">${activeCase.name}</div>
+          <div style="color:#475569;">${activeCase.county}${activeCase.township} · ${activeCase.address}</div>
+          <div style="margin-top:6px;display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:4px;">
+            <span>開價 <b>${activeCase.askingPriceWan.toLocaleString()} 萬</b></span>
+            <span>${activeCase.totalPing} 坪</span>
+          </div>
+          <div style="font-size:11px;color:#64748b;margin-top:2px;">座標：${activeCase.lat.toFixed(5)}, ${activeCase.lng.toFixed(5)}</div>
+        </div>`
+      );
+    } else {
+      marker.bindPopup(
+        `<div style="min-width:190px;color:#0f172a;font-size:12px;line-height:1.5;">
+          <div style="font-weight:700;font-size:13px;margin-bottom:4px;">${previewPin?.label ?? '臺灣探索中心（臺北市）'}</div>
+          <div style="color:#475569;">${effectiveCounty}${effectiveTownshipName}</div>
+          <div style="font-size:11px;color:#64748b;margin-top:4px;">座標：${effectiveLat.toFixed(5)}, ${effectiveLng.toFixed(5)}</div>
+        </div>`
+      );
+    }
     marker.addTo(siteGroup);
 
     const targetZoom = pendingFlyZoomRef.current;
     if (targetZoom !== null) {
       pendingFlyZoomRef.current = null;
-      map.flyTo([activeCase.lat, activeCase.lng], targetZoom, {
+      map.flyTo([effectiveLat, effectiveLng], targetZoom, {
         animate: true,
         duration: 0.85,
       });
     } else {
-      map.panTo([activeCase.lat, activeCase.lng], { animate: true, duration: 0.5 });
+      map.panTo([effectiveLat, effectiveLng], { animate: true, duration: 0.5 });
     }
   }, [
-    activeCase.lat,
-    activeCase.lng,
-    activeCase.name,
-    activeCase.address,
-    activeCase.county,
-    activeCase.township,
-    activeCase.askingPriceWan,
-    activeCase.totalPing,
+    effectiveLat,
+    effectiveLng,
+    effectiveCounty,
+    effectiveTownshipName,
+    activeCase,
+    previewPin?.label,
     showRings,
   ]);
 
@@ -869,14 +933,38 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
             : 13;
         pendingFlyZoomRef.current = flyZoom;
 
-        onUpdateCase({
-          address: res.normalizedAddress,
-          lat: Number(res.lat.toFixed(6)),
-          lng: Number(res.lng.toFixed(6)),
-          county: res.township.county,
-          township: res.township.town,
-          townId: res.township.townId,
-        });
+        const roundedLat = Number(res.lat.toFixed(6));
+        const roundedLng = Number(res.lng.toFixed(6));
+        if (activeCase) {
+          onUpdateCase({
+            address: res.normalizedAddress,
+            lat: roundedLat,
+            lng: roundedLng,
+            county: res.township.county,
+            township: res.township.town,
+            townId: res.township.townId,
+          });
+        } else {
+          setPreviewPin({
+            lat: roundedLat,
+            lng: roundedLng,
+            label: res.shortLabel,
+            town: res.township,
+          });
+          onSelectAddressOrPoint?.(
+            roundedLat,
+            roundedLng,
+            res.normalizedAddress || res.shortLabel,
+            res.township
+          );
+          onCreateCaseFromLocation?.({
+            lat: roundedLat,
+            lng: roundedLng,
+            address: res.normalizedAddress || trimmed,
+            label: res.shortLabel,
+            township: res.township,
+          });
+        }
 
         setGeocodeResult(res);
         setLastPickedInfo(null);
@@ -886,7 +974,15 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
         setIsGeocoding(false);
       }
     },
-    [addressQuery, townships, townsGeoJson, onUpdateCase]
+    [
+      addressQuery,
+      townships,
+      townsGeoJson,
+      activeCase,
+      onUpdateCase,
+      onSelectAddressOrPoint,
+      onCreateCaseFromLocation,
+    ]
   );
 
   // Live OpenStreetMap Overpass API Scanner
@@ -894,7 +990,8 @@ export const SiteAnd3DStudio: React.FC<SiteAnd3DStudioProps> = ({
     setIsScanningPoi(true);
     setPoiError(null);
     const radiusM = scanRadiusKm * 1000;
-    const { lat, lng } = activeCase;
+    const lat = effectiveLat;
+    const lng = effectiveLng;
 
     const query = `[out:json][timeout:12];
 (
@@ -987,7 +1084,7 @@ out center 180;`;
     parsed.sort((a, b) => a.distKm - b.distKm);
     setScannedPois(parsed);
     setIsScanningPoi(false);
-  }, [activeCase, scanRadiusKm]);
+  }, [effectiveLat, effectiveLng, scanRadiusKm]);
 
   const poiCategoryCounts = useMemo(() => {
     const counts: Record<OverpassCategory, number> = {
@@ -1039,7 +1136,7 @@ out center 180;`;
       modelRootRef.current = null;
     }
 
-    const { group, stats } = buildProceduralDayingBuilding(clipPlaneRef.current);
+    const { group, stats } = buildProcedural5FBuilding(clipPlaneRef.current);
     scene.add(group);
     modelRootRef.current = group;
     setModelStats(stats);
@@ -1147,7 +1244,7 @@ out center 180;`;
     sliceIndicatorRef.current = sliceLoop;
 
     // Load default procedural 5F demo building
-    const { group, stats } = buildProceduralDayingBuilding(clipPlaneRef.current);
+    const { group, stats } = buildProcedural5FBuilding(clipPlaneRef.current);
     scene.add(group);
     modelRootRef.current = group;
     setModelStats(stats);
@@ -1447,8 +1544,8 @@ out center 180;`;
                   臺灣基地 GIS 圖台
                 </span>
                 <span className="rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-cyan-300 font-mono">
-                  {activeCase.county}
-                  {activeCase.township} · {activeCase.lat.toFixed(4)}, {activeCase.lng.toFixed(4)}
+                  {effectiveCounty}
+                  {effectiveTownshipName} · {effectiveLat.toFixed(4)}, {effectiveLng.toFixed(4)}
                 </span>
               </div>
 
@@ -1478,6 +1575,15 @@ out center 180;`;
               </div>
             </div>
 
+            {!activeCase && (
+              <div className="flex items-center gap-2 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 text-[11px] text-cyan-200">
+                <Info className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                <span>
+                  尚未建立分析物件：您可直接於下方輸入全臺任一地址或點擊地圖任一處，系統將自動定位並建立投資分析檔案。
+                </span>
+              </div>
+            )}
+
             {/* Inline Taiwan Address Geocoding Search Bar */}
             <form onSubmit={handleAddressSearch} className="flex items-center gap-1.5">
               <div className="relative flex-1 min-w-0">
@@ -1486,7 +1592,7 @@ out center 180;`;
                   type="text"
                   value={addressQuery}
                   onChange={(e) => setAddressQuery(e.target.value)}
-                  placeholder="地址定位搜尋（如：台中市西屯區逢甲路、台北市大安區和平東路、彰化市自由街490號）"
+                  placeholder="地址定位搜尋（如：台北市大安區和平東路、台中市西屯區逢甲路、高雄市左營區博愛路）"
                   className="w-full rounded-lg border border-slate-700/90 bg-slate-950 pl-8 pr-3 py-1.5 text-xs text-slate-100 placeholder:text-slate-500 focus:border-emerald-500/60 focus:outline-none"
                 />
               </div>

@@ -7,6 +7,7 @@ import {
   Flame,
   Info,
   Layers,
+  Plus,
   Scale,
   ShieldAlert,
   Sparkles,
@@ -37,18 +38,22 @@ import type {
   PartitionScenarioInput,
   PropertyCase,
   SpatialUpsideSync,
+  TaiwanGeocodeResult,
   TownshipRecord,
 } from '../types';
 import type { TabId } from './Layout';
 
 export interface FinanceWorkbenchProps {
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   activeTownship: TownshipRecord | null;
   syncedUpside: SpatialUpsideSync | null;
   includeSpatialUpside: boolean;
   onToggleSpatialUpside: (include: boolean) => void;
   onUpdateCase: (patch: Partial<PropertyCase>) => void;
   onNavigateTab: (tab: TabId) => void;
+  onOpenAddModal: () => void;
+  onQuickAnalyzeAddress: (query: string) => Promise<TaiwanGeocodeResult | null>;
+  isGeocodingAddress: boolean;
 }
 
 type StressMetric = 'coc' | 'cashflow' | 'dscr' | 'irr';
@@ -74,6 +79,9 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
   onToggleSpatialUpside,
   onUpdateCase,
   onNavigateTab,
+  onOpenAddModal,
+  onQuickAnalyzeAddress,
+  isGeocodingAddress,
 }) => {
   const [stressMetric, setStressMetric] = useState<StressMetric>('coc');
   const [showScheduleTable, setShowScheduleTable] = useState(false);
@@ -81,24 +89,26 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
   const effectiveUpsidePct =
     syncedUpside && includeSpatialUpside ? syncedUpside.floorPricePct : 0;
 
+  const scenarios = activeCase?.scenarios ?? [];
+
   const scenarioResults = useMemo(
     () =>
-      activeCase.scenarios.map((s) =>
+      scenarios.map((s) =>
         evaluatePartitionScenario(s, effectiveUpsidePct)
       ),
-    [activeCase.scenarios, effectiveUpsidePct]
+    [scenarios, effectiveUpsidePct]
   );
 
   const safeActiveIdx = Math.min(
-    Math.max(0, activeCase.activeScenarioIndex),
-    Math.max(0, activeCase.scenarios.length - 1)
+    Math.max(0, activeCase?.activeScenarioIndex ?? 0),
+    Math.max(0, scenarios.length - 1)
   );
-  const activeScenario = activeCase.scenarios[safeActiveIdx];
+  const activeScenario = scenarios[safeActiveIdx];
   const activeResult = scenarioResults[safeActiveIdx];
 
   const incomeCapResult = useMemo(
-    () => evaluateIncomeCap(activeCase.incomeCap),
-    [activeCase.incomeCap]
+    () => (activeCase ? evaluateIncomeCap(activeCase.incomeCap) : null),
+    [activeCase]
   );
 
   const stressMatrix = useMemo(() => {
@@ -116,6 +126,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
     key: K,
     value: PartitionScenarioInput[K]
   ) => {
+    if (!activeCase) return;
     const nextScenarios = activeCase.scenarios.map((sc, i) =>
       i === idx ? { ...sc, [key]: value } : sc
     );
@@ -134,6 +145,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
     key: K,
     value: IncomeCapInput[K]
   ) => {
+    if (!activeCase) return;
     onUpdateCase({
       incomeCap: {
         ...activeCase.incomeCap,
@@ -143,7 +155,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
   };
 
   const handleApplyTownshipToIncomeCap = () => {
-    if (!activeTownship) return;
+    if (!activeCase || !activeTownship) return;
     const estCompPrice = Math.max(
       200,
       Math.round(activeTownship.saleUnitPriceMedian * Math.max(20, activeCase.totalPing))
@@ -218,10 +230,54 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
     return 'bg-rose-500/25 text-rose-200 border-rose-500/40';
   };
 
-  if (!activeScenario || !activeResult) {
+  if (!activeCase || !activeScenario || !activeResult || !incomeCapResult) {
     return (
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-8 text-center text-sm text-slate-400">
-        目前物件沒有試算方案。
+      <div className="rounded-2xl border border-slate-800 bg-gradient-to-br from-slate-900/90 via-cyan-950/20 to-slate-900/90 p-8 sm:p-10 text-center max-w-2xl mx-auto my-6 space-y-5">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-500/15 border border-emerald-500/35 text-emerald-300">
+          <Calculator className="h-6 w-6" />
+        </div>
+        <div>
+          <h2 className="text-lg font-bold text-slate-100">
+            尚未建立分析物件，暫無隔套財務試算方案
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-400 mt-1.5 leading-relaxed">
+            請於上方搜尋列輸入全臺任一門牌地址，或點選下方熱門示範路段，系統將立即依該區最新實價登錄均價與租金中位數自動生成四組隔套試算方案、收益還原估價與升息壓力測試。
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {[
+            '台北市大安區和平東路',
+            '台中市西屯區逢甲路',
+            '新竹市東區光復路',
+            '高雄市左營區博愛路',
+          ].map((addr) => (
+            <button
+              key={addr}
+              type="button"
+              disabled={isGeocodingAddress}
+              onClick={() => onQuickAnalyzeAddress(addr)}
+              className="rounded-full border border-cyan-500/35 bg-cyan-500/10 px-3 py-1 text-xs font-medium text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              試算：{addr}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+          <button
+            type="button"
+            onClick={() => onNavigateTab('overview')}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
+          >
+            前往首頁輸入地址 <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={onOpenAddModal}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-950 px-4 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-800"
+          >
+            <Plus className="h-3.5 w-3.5" /> 手動新增看房物件
+          </button>
+        </div>
       </div>
     );
   }
@@ -372,7 +428,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
         </div>
       </section>
 
-      {/* 4-SCENARIO SIDE-BY-SIDE EDITABLE COMPARISON TABLE (WEEK 10 EXCEL) */}
+      {/* 4-SCENARIO SIDE-BY-SIDE EDITABLE COMPARISON TABLE */}
       <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div>
@@ -1477,7 +1533,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
               {(
                 [
                   { id: 'coc', label: '現金投報率 CoC' },
-                  { id: 'cashflow', label: '期末年淨現金流(萬)' },
+                  { id: 'cashflow', label: '最終年淨現金流(萬)' },
                   { id: 'dscr', label: '償債比 DSCR' },
                   { id: 'irr', label: '年化 IRR' },
                 ] as const

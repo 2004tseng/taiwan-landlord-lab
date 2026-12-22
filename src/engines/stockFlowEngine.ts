@@ -36,7 +36,7 @@ export const STOCK_FLOW_PRESETS: Record<
   { label: string; description: string; input: StockFlowInput }
 > = {
   social_housing_500: {
-    label: '+500 戶社宅衝擊（課堂預設）',
+    label: '+500 戶社宅供給衝擊（標準情境）',
     description: '第 1 年一次新增 500 戶出租住宅（占存量 5%），觀察租金與空置率回歸週期',
     input: { ...DEFAULT_STOCK_FLOW_INPUT },
   },

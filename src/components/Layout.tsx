@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   BookOpen,
@@ -59,12 +59,12 @@ interface LayoutProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   cases: PropertyCase[];
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   onSelectCase: (id: string) => void;
   onCreateCase: (input: NewPropertyFormInput) => void;
   onQuickAnalyzeAddress: (query: string) => Promise<TaiwanGeocodeResult | null>;
   isGeocodingAddress: boolean;
-  scoreResult: PropertyScoreResult;
+  scoreResult: PropertyScoreResult | null;
   townships: TownshipRecord[];
   townsGeoJson: GeoJSON.FeatureCollection | null;
   datasetLoading: boolean;
@@ -72,6 +72,7 @@ interface LayoutProps {
   datasetSources: string[];
   datasetProvenance?: DataProvenance | null;
   syncedUpside: SpatialUpsideSync | null;
+  openAddModalSignal?: number;
   children: React.ReactNode;
 }
 
@@ -141,6 +142,7 @@ export const Layout: React.FC<LayoutProps> = ({
   datasetSources,
   datasetProvenance,
   syncedUpside,
+  openAddModalSignal,
   children,
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -164,8 +166,8 @@ export const Layout: React.FC<LayoutProps> = ({
     return list.length > 0 ? list : ['彰化縣', '臺中市', '臺北市', '新北市', '桃園市', '臺南市', '高雄市'];
   }, [townships]);
 
-  const [formCounty, setFormCounty] = useState(activeCase.county || '彰化縣');
-  const [formTown, setFormTown] = useState(activeCase.township || '彰化市');
+  const [formCounty, setFormCounty] = useState(activeCase?.county || '臺北市');
+  const [formTown, setFormTown] = useState(activeCase?.township || '大安區');
   const [formName, setFormName] = useState('');
   const [formAddress, setFormAddress] = useState('');
   const [formType, setFormType] = useState<BuildingType>('透天厝');
@@ -192,28 +194,38 @@ export const Layout: React.FC<LayoutProps> = ({
   }, [townships, formCounty, formTown, availableTowns]);
 
   const handleOpenAddModal = () => {
-    const initCounty = activeCase.county || counties[0] || '彰化縣';
+    const initCounty = activeCase?.county || '臺北市';
     const initTowns = townships.filter((t) => t.county === initCounty);
     const matched =
-      initTowns.find((t) => t.town === activeCase.township) || initTowns[0] || null;
-    setFormCounty(initCounty);
-    setFormTown(matched?.town || activeCase.township || '彰化市');
+      initTowns.find((t) => t.town === (activeCase?.township || '大安區')) ||
+      initTowns[0] ||
+      townships[0] ||
+      null;
+    setFormCounty(matched?.county || initCounty);
+    setFormTown(matched?.town || activeCase?.township || '大安區');
     setFormName('');
     setFormAddress('');
     setFormType('透天厝');
-    setFormPrice(matched ? Math.round(matched.saleUnitPriceMedian * 40) : 1200);
-    setFormPing(40);
-    setFormLandPing(22);
+    setFormPrice(matched ? Math.round(matched.saleUnitPriceMedian * 35) : 1500);
+    setFormPing(35);
+    setFormLandPing(20);
     setFormAge(25);
     setFormFloor(1);
     setFormTotalFloors(4);
     setFormRooms(5);
-    setFormRent(matched?.rentStudioMedian ? Math.round(matched.rentStudioMedian) : 7500);
+    setFormRent(matched?.rentStudioMedian ? Math.round(matched.rentStudioMedian) : 10000);
     setFormLat(undefined);
     setFormLng(undefined);
     setModalGeoStatus(null);
     setAddModalOpen(true);
   };
+
+  useEffect(() => {
+    if (openAddModalSignal && openAddModalSignal > 0) {
+      handleOpenAddModal();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openAddModalSignal]);
 
   const handleHeaderAddressSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -307,11 +319,13 @@ export const Layout: React.FC<LayoutProps> = ({
     setAddModalOpen(false);
   };
 
-  const verdictBadgeStyles = {
-    emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
-  }[scoreResult.verdictColor];
+  const verdictBadgeStyles = scoreResult
+    ? {
+        emerald: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+        amber: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+        rose: 'bg-rose-500/15 text-rose-300 border-rose-500/30',
+      }[scoreResult.verdictColor]
+    : 'bg-slate-800/70 text-slate-400 border-slate-700';
 
   const activeNavMeta = NAV_ITEMS.find((n) => n.id === activeTab) || NAV_ITEMS[0];
 
@@ -487,20 +501,25 @@ export const Layout: React.FC<LayoutProps> = ({
 
               <div className="flex items-center gap-2 min-w-0 flex-1 max-w-md">
                 <MapPin className="h-4 w-4 text-emerald-400 shrink-0 hidden sm:block" />
-                <select
-                  value={activeCase.id}
-                  onChange={(e) => onSelectCase(e.target.value)}
-                  className="w-full truncate rounded-lg border border-slate-700/80 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/40"
-                  aria-label="選擇分析物件"
-                >
-                  {cases.map((c) => (
-                    <option key={c.id} value={c.id} className="bg-slate-900 text-slate-100">
-                      {c.isBenchmark ? '【基準】' : ''}
-                      {c.name}（{c.county}
-                      {c.township} · {c.askingPriceWan.toLocaleString()}萬）
-                    </option>
-                  ))}
-                </select>
+                {cases.length > 0 && activeCase ? (
+                  <select
+                    value={activeCase.id}
+                    onChange={(e) => onSelectCase(e.target.value)}
+                    className="w-full truncate rounded-lg border border-slate-700/80 bg-slate-900 px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-100 focus:border-emerald-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/40"
+                    aria-label="選擇分析物件"
+                  >
+                    {cases.map((c) => (
+                      <option key={c.id} value={c.id} className="bg-slate-900 text-slate-100">
+                        {c.name}（{c.county}
+                        {c.township} · {c.askingPriceWan.toLocaleString()}萬）
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <div className="w-full truncate rounded-lg border border-dashed border-slate-700/80 bg-slate-900/60 px-3 py-1.5 text-xs text-slate-400">
+                    尚未建立分析物件 — 請輸入地址或新增
+                  </div>
+                )}
               </div>
 
               <button
@@ -555,22 +574,24 @@ export const Layout: React.FC<LayoutProps> = ({
 
             {/* Right: quick score badge & freshness */}
             <div className="flex items-center gap-2.5 flex-wrap order-2 md:order-3">
-              <button
-                type="button"
-                onClick={() => onSelectTab('overview')}
-                className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-semibold transition hover:brightness-110 ${verdictBadgeStyles}`}
-                title="點擊前往物件評分總覽"
-              >
-                <span className="font-mono text-sm font-bold tabular-nums">
-                  {scoreResult.totalScore.toFixed(0)}分
-                </span>
-                <span className="rounded bg-slate-950/40 px-1.5 py-0.5 text-[10px] font-bold">
-                  {scoreResult.grade} 級
-                </span>
-                <span className="hidden sm:inline">{scoreResult.verdict}</span>
-              </button>
+              {activeCase && scoreResult && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('overview')}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-2.5 py-1 text-xs font-semibold transition hover:brightness-110 ${verdictBadgeStyles}`}
+                  title="點擊前往物件評分總覽"
+                >
+                  <span className="font-mono text-sm font-bold tabular-nums">
+                    {scoreResult.totalScore.toFixed(0)}分
+                  </span>
+                  <span className="rounded bg-slate-950/40 px-1.5 py-0.5 text-[10px] font-bold">
+                    {scoreResult.grade} 級
+                  </span>
+                  <span className="hidden sm:inline">{scoreResult.verdict}</span>
+                </button>
+              )}
 
-              {activeCase.targetRooms >= 6 && (
+              {activeCase && activeCase.targetRooms >= 6 && (
                 <button
                   type="button"
                   onClick={() => onSelectTab('dynamics')}
@@ -601,28 +622,34 @@ export const Layout: React.FC<LayoutProps> = ({
             <div className="flex items-center gap-2 min-w-0">
               <span className="font-semibold text-slate-200">{activeNavMeta.label}</span>
               <span className="text-slate-600">/</span>
-              <span className="truncate">{activeCase.address}</span>
-            </div>
-            <div className="flex items-center gap-3 tabular-nums shrink-0">
-              <span>
-                開價{' '}
-                <strong className="text-slate-200">
-                  {activeCase.askingPriceWan.toLocaleString()} 萬
-                </strong>
-              </span>
-              <span>
-                權狀 <strong className="text-slate-200">{activeCase.totalPing} 坪</strong>
-              </span>
-              <span className="hidden sm:inline">
-                單價{' '}
-                <strong className="text-cyan-300">
-                  {(activeCase.askingPriceWan / Math.max(1, activeCase.totalPing)).toFixed(1)} 萬/坪
-                </strong>
-              </span>
-              <span>
-                規劃 <strong className="text-emerald-300">{activeCase.targetRooms} 間</strong>
+              <span className="truncate">
+                {activeCase
+                  ? activeCase.address
+                  : '尚未建立分析物件，請於上方輸入全臺任一地址或地標一鍵分析'}
               </span>
             </div>
+            {activeCase && (
+              <div className="flex items-center gap-3 tabular-nums shrink-0">
+                <span>
+                  開價{' '}
+                  <strong className="text-slate-200">
+                    {activeCase.askingPriceWan.toLocaleString()} 萬
+                  </strong>
+                </span>
+                <span>
+                  權狀 <strong className="text-slate-200">{activeCase.totalPing} 坪</strong>
+                </span>
+                <span className="hidden sm:inline">
+                  單價{' '}
+                  <strong className="text-cyan-300">
+                    {(activeCase.askingPriceWan / Math.max(1, activeCase.totalPing)).toFixed(1)} 萬/坪
+                  </strong>
+                </span>
+                <span>
+                  規劃 <strong className="text-emerald-300">{activeCase.targetRooms} 間</strong>
+                </span>
+              </div>
+            )}
           </div>
         </header>
 

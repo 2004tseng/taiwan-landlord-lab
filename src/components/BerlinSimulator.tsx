@@ -79,10 +79,10 @@ import {
 import { METRO_LABELS } from '../data/presets';
 
 export interface BerlinSimulatorProps {
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   townships: TownshipRecord[];
   travelTimes: TravelTimesData | null;
-  berlinDemo: BerlinDemoData | null;
+  berlinDemo?: BerlinDemoData | null;
   townsGeoJson: GeoJSON.FeatureCollection | null;
   syncedUpside?: SpatialUpsideSync | null;
   provenance?: DataProvenance | null;
@@ -96,7 +96,7 @@ export interface BerlinSimulatorProps {
   }) => void;
 }
 
-type RegionMode = MetroId | 'counties' | 'custom' | 'demo';
+type RegionMode = MetroId | 'counties' | 'custom' | 'csv';
 type MapMetricKey = 'Q_pct' | 'H_R_pct' | 'H_M_pct' | 'w_pct';
 
 const METRIC_META: Record<
@@ -273,22 +273,43 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
   activeCase,
   townships,
   travelTimes,
-  berlinDemo,
   townsGeoJson,
   syncedUpside,
   provenance,
   onSyncSpatialUpside,
 }) => {
+  // Resolve active case's metro when available, default to 北北基桃生活圈 ('north') when no case exists
+  const activeCaseMetro = useMemo<MetroId | null>(() => {
+    if (!activeCase || townships.length === 0) return null;
+    const match =
+      (activeCase.townId
+        ? townships.find((t) => t.townId === activeCase.townId)
+        : undefined) ??
+      townships.find(
+        (t) =>
+          normalizeTwName(t.county) === normalizeTwName(activeCase.county) &&
+          normalizeTwName(t.town) === normalizeTwName(activeCase.township)
+      );
+    return match?.metro ?? null;
+  }, [activeCase, townships]);
+
   // --- Region & Mode State ---
-  const [regionMode, setRegionMode] = useState<RegionMode>('central');
+  const [regionMode, setRegionMode] = useState<RegionMode>(() => activeCaseMetro ?? 'north');
+  const lastAutoCaseIdRef = useRef<string | null>(activeCase?.id ?? null);
+  useEffect(() => {
+    if (activeCase && activeCaseMetro && lastAutoCaseIdRef.current !== activeCase.id) {
+      lastAutoCaseIdRef.current = activeCase.id;
+      setRegionMode(activeCaseMetro);
+    }
+  }, [activeCase, activeCaseMetro]);
+
   const [customTownIds, setCustomTownIds] = useState<string[]>([]);
   const [customSearch, setCustomSearch] = useState<string>('');
   const [customCountyFilter, setCustomCountyFilter] = useState<string>('全部縣市');
 
-  // Demo Mode custom CSV overrides & course TravelTimes_Policy toggle
-  const [customDemoRegion, setCustomDemoRegion] = useState<BerlinRegionInput | null>(null);
-  const [useDemoPolicyTau, setUseDemoPolicyTau] = useState<boolean>(false);
-  const [demoCsvStatus, setDemoCsvStatus] = useState<string | null>(null);
+  // Advanced Custom CSV region uploader (Chars.csv + TravelTimes.csv)
+  const [customCsvRegion, setCustomCsvRegion] = useState<BerlinRegionInput | null>(null);
+  const [csvStatus, setCsvStatus] = useState<string | null>(null);
   const [pendingCharsCsv, setPendingCharsCsv] = useState<string | null>(null);
   const [pendingTauCsv, setPendingTauCsv] = useState<string | null>(null);
 
@@ -332,11 +353,12 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
   const gisOverlayLayerRef = useRef<L.GeoJSON | null>(null);
   const activeMarkerRef = useRef<L.LayerGroup | null>(null);
 
-  // Initialize default custom townships once townships load (around Changhua + Taichung core)
+  // Initialize default custom townships once townships load
   useEffect(() => {
     if (customTownIds.length === 0 && townships.length > 0) {
+      const targetMetro: MetroId = activeCaseMetro ?? 'north';
       const defaults = townships
-        .filter((t) => t.metro === 'central')
+        .filter((t) => t.metro === targetMetro)
         .sort((a, b) => b.population - a.population)
         .slice(0, 12)
         .map((t) => t.townId);
@@ -344,7 +366,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
         setCustomTownIds(defaults);
       }
     }
-  }, [townships, customTownIds.length]);
+  }, [townships, customTownIds.length, activeCaseMetro]);
 
   // Unique counties for custom selector filter
   const countyList = useMemo(() => {
@@ -369,18 +391,8 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
   // Build Active BerlinRegionInput from Region Mode
   // ============================================================================
   const activeRegion = useMemo<BerlinRegionInput | null>(() => {
-    if (regionMode === 'demo') {
-      if (customDemoRegion) return customDemoRegion;
-      if (!berlinDemo) return null;
-      return {
-        zoneIds: berlinDemo.zoneIds.map(String),
-        zoneNames: berlinDemo.names,
-        H_R: berlinDemo.H_R,
-        H_M: berlinDemo.H_M,
-        Q: berlinDemo.Q,
-        K: berlinDemo.K,
-        tau: berlinDemo.tau,
-      };
+    if (regionMode === 'csv') {
+      return customCsvRegion;
     }
 
     if (townships.length === 0) return null;
@@ -396,7 +408,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     }
 
     return buildMetroRegion(townships, travelTimes, regionMode);
-  }, [regionMode, townships, travelTimes, berlinDemo, customDemoRegion, customTownIds]);
+  }, [regionMode, townships, travelTimes, customCsvRegion, customTownIds]);
 
   // Clear incompatible shocks when region mode changes (different zone indices)
   const prevRegionKeyRef = useRef<string>('');
@@ -410,7 +422,6 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
       } else {
         setShocks([]);
       }
-      setUseDemoPolicyTau(false);
       setManualFromIds([]);
       setManualToIds([]);
       setManualZoneIds([]);
@@ -440,7 +451,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
   }, [gisLayer, townships, townsGeoJson, gisBufferKm, gisIntensityPct]);
 
   // ============================================================================
-  // Run Berlin Model Inversion + Baseline Verification + Counterfactual Equilibrium
+  // Run QSM Inversion + Baseline Verification + Counterfactual Equilibrium
   // ============================================================================
   const simulation = useMemo(() => {
     if (!activeRegion || activeRegion.zoneIds.length < 2) return null;
@@ -449,16 +460,10 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     const baselineEq = solveModel(base, [], deferredParams);
     const baselineCheck = verifyBaseline(base, baselineEq);
 
-    const hasActiveShock =
-      shocks.length > 0 || (regionMode === 'demo' && useDemoPolicyTau && Boolean(berlinDemo?.tauPolicy));
+    const hasActiveShock = shocks.length > 0;
 
     const scenarioEq = hasActiveShock
-      ? solveModel(base, shocks, deferredParams, {
-          tauOverride:
-            regionMode === 'demo' && useDemoPolicyTau && !customDemoRegion && berlinDemo?.tauPolicy
-              ? berlinDemo.tauPolicy
-              : undefined,
-        })
+      ? solveModel(base, shocks, deferredParams)
       : baselineEq;
 
     const comparison = compareEquilibria(base, baselineEq, scenarioEq);
@@ -471,17 +476,9 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
       comparison,
       hasActiveShock,
     };
-  }, [
-    activeRegion,
-    deferredParams,
-    shocks,
-    regionMode,
-    useDemoPolicyTau,
-    berlinDemo,
-    customDemoRegion,
-  ]);
+  }, [activeRegion, deferredParams, shocks]);
 
-  // Auto-select default sync target zone (activeCase's township if in region, else Changhua, else top Q% gainer)
+  // Auto-select default sync target zone (activeCase's township if in region, else top zone)
   useEffect(() => {
     if (!simulation) return;
     const zones = simulation.comparison.zones;
@@ -490,26 +487,22 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     const stillExists = zones.some((z) => z.zoneId === syncTargetZoneId);
     if (stillExists) return;
 
-    const caseFull = normalizeTwName(`${activeCase.county}${activeCase.township}`);
-    const matchByCase = zones.find(
-      (z) =>
-        (activeCase.townId && z.zoneId === activeCase.townId) ||
-        normalizeTwName(z.zoneName) === caseFull ||
-        normalizeTwName(z.zoneName) === normalizeTwName(activeCase.county)
-    );
-    if (matchByCase) {
-      setSyncTargetZoneId(matchByCase.zoneId);
-      return;
-    }
-
-    const matchChanghua = zones.find((z) => z.zoneName.includes('彰化市'));
-    if (matchChanghua) {
-      setSyncTargetZoneId(matchChanghua.zoneId);
-      return;
+    if (activeCase) {
+      const caseFull = normalizeTwName(`${activeCase.county}${activeCase.township}`);
+      const matchByCase = zones.find(
+        (z) =>
+          (activeCase.townId && z.zoneId === activeCase.townId) ||
+          normalizeTwName(z.zoneName) === caseFull ||
+          normalizeTwName(z.zoneName) === normalizeTwName(activeCase.county)
+      );
+      if (matchByCase) {
+        setSyncTargetZoneId(matchByCase.zoneId);
+        return;
+      }
     }
 
     setSyncTargetZoneId(zones[0].zoneId);
-  }, [simulation, activeCase.townId, activeCase.county, activeCase.township, syncTargetZoneId]);
+  }, [simulation, activeCase, syncTargetZoneId]);
 
   const selectedSyncZone = useMemo(() => {
     if (!simulation) return null;
@@ -699,14 +692,14 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     setGisError(null);
   };
 
-  // Demo Mode: Parse uploaded Chars.csv & TravelTimes.csv
-  const tryBuildCustomDemoFromCsv = useCallback((charsText: string | null, tauText: string | null) => {
+  // Custom CSV Mode: Parse uploaded Chars.csv & TravelTimes.csv
+  const tryBuildCustomFromCsv = useCallback((charsText: string | null, tauText: string | null) => {
     if (!charsText || !tauText) return;
     try {
       const charRows = parseCsvRows(charsText);
       const tauRows = parseCsvRows(tauText);
       if (charRows.length < 3 || tauRows.length < 3) {
-        setDemoCsvStatus('CSV 列數不足，請確認包含標頭列與至少 2 個分區。');
+        setCsvStatus('CSV 列數不足，請確認包含標頭列與至少 2 個分區。');
         return;
       }
 
@@ -764,10 +757,10 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
         }
       }
 
-      setCustomDemoRegion({ zoneIds, zoneNames, H_R, H_M, K, Q, tau });
-      setDemoCsvStatus(`已載入自訂 CSV（${n} 個分區），反推驗證已完成！`);
+      setCustomCsvRegion({ zoneIds, zoneNames, H_R, H_M, K, Q, tau });
+      setCsvStatus(`已載入自訂分區資料（${n} 個分區），空間均衡反推驗證已完成！`);
     } catch {
-      setDemoCsvStatus('CSV 解析失敗，請確認欄位格式與課程 Chars.csv / TravelTimes.csv 一致。');
+      setCsvStatus('CSV 解析失敗，請確認 Chars.csv（Zone, H_R, H_M, K, Q）與 TravelTimes.csv 格式正確。');
     }
   }, []);
 
@@ -779,13 +772,12 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     H_R_pct: number;
     w_pct: number;
   }) => {
+    if (!activeCase) return;
     const target = zone ?? selectedSyncZone;
     if (!target) return;
     const scenarioLabel =
       shocks.length > 0
         ? shocks.map((s) => s.label).join(' ＋ ')
-        : regionMode === 'demo' && useDemoPolicyTau
-        ? '課程政策情境 (TravelTimes_Policy)'
         : '量化空間均衡模型 (QSM) 基準';
 
     onSyncSpatialUpside({
@@ -803,7 +795,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
   // ============================================================================
   // Leaflet Choropleth Map Lifecycle & StrictMode Cleanup
   // ============================================================================
-  const showGeoMap = resultView === 'map' && regionMode !== 'demo';
+  const showGeoMap = resultView === 'map' && regionMode !== 'csv';
 
   useEffect(() => {
     if (!showGeoMap) return;
@@ -811,7 +803,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     if (!container) return;
 
     const map = L.map(container, {
-      center: [activeCase.lat, activeCase.lng],
+      center: [activeCase?.lat ?? 25.033, activeCase?.lng ?? 121.565],
       zoom: 10,
       zoomControl: true,
       preferCanvas: true,
@@ -941,18 +933,20 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
       }
     }
 
-    // 2. Render active property beacon
+    // 2. Render active property beacon (only when a case is active)
     if (activeMarkerRef.current) {
       activeMarkerRef.current.clearLayers();
-      const beacon = L.divIcon({
-        className: 'berlin-case-beacon',
-        html: `<div style="width:14px;height:14px;border-radius:9999px;background:#fbbf24;border:2.5px solid #ffffff;box-shadow:0 0 12px rgba(251,191,36,0.95);"></div>`,
-        iconSize: [14, 14],
-        iconAnchor: [7, 7],
-      });
-      L.marker([activeCase.lat, activeCase.lng], { icon: beacon })
-        .bindTooltip(`目前分析物件：${activeCase.name}`, { direction: 'top' })
-        .addTo(activeMarkerRef.current);
+      if (activeCase) {
+        const beacon = L.divIcon({
+          className: 'berlin-case-beacon',
+          html: `<div style="width:14px;height:14px;border-radius:9999px;background:#fbbf24;border:2.5px solid #ffffff;box-shadow:0 0 12px rgba(251,191,36,0.95);"></div>`,
+          iconSize: [14, 14],
+          iconAnchor: [7, 7],
+        });
+        L.marker([activeCase.lat, activeCase.lng], { icon: beacon })
+          .bindTooltip(`目前分析物件：${activeCase.name}`, { direction: 'top' })
+          .addTo(activeMarkerRef.current);
+      }
     }
 
     // 3. Render uploaded KML/KMZ/SHP/GeoJSON overlay layer in bright neon yellow/cyan
@@ -989,9 +983,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
     mapMetric,
     regionMode,
     syncTargetZoneId,
-    activeCase.lat,
-    activeCase.lng,
-    activeCase.name,
+    activeCase,
     gisLayer,
   ]);
 
@@ -1035,7 +1027,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                 ARSW (2015) · IGC Cities Spatial Model：反推空間基本面（A, a, B, b, φ, θ, w）→ 疊加重大建設衝擊 → 求解新均衡並連動至財務試算
               </p>
               <p className="text-[11px] text-slate-500 mt-0.5">
-                註：學術正式名稱為量化空間均衡模型（Quantitative Spatial Model, QSM / Ahlfeldt et al. 2015, Econometrica），因論文以柏林圍牆作為自然實驗，課堂常俗稱「柏林模型」。
+                註：模型基於 Ahlfeldt, Redding, Sturm &amp; Wolf (2015, Econometrica) 量化空間均衡理論（Quantitative Spatial Model, QSM），該文以柏林圍牆作為自然實驗驗證城市聚集與通勤外溢效應。
               </p>
             </div>
           </div>
@@ -1067,15 +1059,15 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
-              { id: 'central', label: `★ ${METRO_LABELS.central.name}` },
               { id: 'north', label: METRO_LABELS.north.name },
               { id: 'hsinchu', label: METRO_LABELS.hsinchu.name },
+              { id: 'central', label: METRO_LABELS.central.name },
               { id: 'south_central', label: METRO_LABELS.south_central.name },
               { id: 'south', label: METRO_LABELS.south.name },
               { id: 'east_island', label: METRO_LABELS.east_island.name },
               { id: 'counties', label: '全臺 22 縣市宏觀' },
               { id: 'custom', label: '自選 368 鄉鎮 (5–40 區)' },
-              { id: 'demo', label: '課程 10 區範例 (HW6 / CSV)' },
+              { id: 'csv', label: '自訂分區資料 (CSV)' },
             ] as Array<{ id: RegionMode; label: string }>
           ).map((item) => {
             const active = regionMode === item.id;
@@ -1125,18 +1117,20 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                     className="rounded-md border border-slate-700 bg-slate-900 pl-7 pr-2 py-1 text-xs text-slate-200 w-40 focus:outline-none focus:border-cyan-500"
                   />
                 </div>
-                <button
-                  onClick={() => {
-                    const sameCounty = townships
-                      .filter((t) => t.county === activeCase.county)
-                      .slice(0, 26)
-                      .map((t) => t.townId);
-                    if (sameCounty.length >= 2) setCustomTownIds(sameCounty);
-                  }}
-                  className="rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[11px] text-slate-200"
-                >
-                  快選 {activeCase.county} 全縣市
-                </button>
+                {activeCase && (
+                  <button
+                    onClick={() => {
+                      const sameCounty = townships
+                        .filter((t) => t.county === activeCase.county)
+                        .slice(0, 26)
+                        .map((t) => t.townId);
+                      if (sameCounty.length >= 2) setCustomTownIds(sameCounty);
+                    }}
+                    className="rounded-md border border-slate-700 bg-slate-800 hover:bg-slate-700 px-2 py-1 text-[11px] text-slate-200"
+                  >
+                    快選 {activeCase.county} 全縣市
+                  </button>
+                )}
               </div>
             </div>
             <div className="max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
@@ -1167,36 +1161,20 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
           </div>
         )}
 
-        {/* Course 10-Zone Demo Mode Toolbar (HW6 Policy + Custom Chars/TravelTimes CSV) */}
-        {regionMode === 'demo' && (
-          <div className="rounded-lg border border-amber-500/30 bg-slate-950/80 p-3 flex flex-wrap items-center justify-between gap-3">
+        {/* Advanced Custom CSV Upload Mode (Chars.csv & TravelTimes.csv) */}
+        {regionMode === 'csv' && (
+          <div className="rounded-lg border border-cyan-500/30 bg-slate-950/80 p-3 flex flex-wrap items-center justify-between gap-3">
             <div className="space-y-1">
-              <div className="text-xs font-semibold text-amber-300 flex items-center gap-1.5">
+              <div className="text-xs font-semibold text-cyan-300 flex items-center gap-1.5">
                 <FileSpreadsheet className="h-3.5 w-3.5" />
-                課程 HW6 十區教學模式（IGC.CSM 原版資料驗證 ＋ 自訂 CSV 匯入）
+                自訂分區資料匯入（進階研究模式）
               </div>
               <p className="text-[11px] text-slate-400">
-                可一鍵重現課程 <code className="text-cyan-300">TravelTimes_Policy.csv</code> 交通改善情境，或上傳自己的{' '}
-                <code className="text-amber-200">Chars.csv</code> 與{' '}
-                <code className="text-amber-200">TravelTimes.csv</code>。
+                上傳自訂 <code className="text-amber-200">Chars.csv</code>（欄位：Zone, H_R, H_M, K, Q）與{' '}
+                <code className="text-amber-200">TravelTimes.csv</code>（N×N 或 Origin, Dest, Time 矩陣），即可於瀏覽器即時求解自訂城市空間均衡。
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {berlinDemo?.tauPolicy && !customDemoRegion && (
-                <button
-                  onClick={() => setUseDemoPolicyTau((v) => !v)}
-                  className={`rounded-md border px-3 py-1.5 text-xs font-semibold transition ${
-                    useDemoPolicyTau
-                      ? 'border-emerald-400 bg-emerald-500/25 text-emerald-200'
-                      : 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                  }`}
-                >
-                  {useDemoPolicyTau
-                    ? '✓ 已套用課程 TravelTimes_Policy'
-                    : '套用課程 Scenario 1 (TravelTimes_Policy)'}
-                </button>
-              )}
-
               <label className="cursor-pointer rounded-md border border-slate-700 bg-slate-900 hover:bg-slate-800 px-2.5 py-1.5 text-[11px] text-slate-300">
                 上傳 Chars.csv
                 <input
@@ -1208,8 +1186,8 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                     if (!f) return;
                     const txt = await f.text();
                     setPendingCharsCsv(txt);
-                    setDemoCsvStatus(`已讀取 ${f.name}${pendingTauCsv ? '' : '，請再上傳 TravelTimes.csv'}`);
-                    tryBuildCustomDemoFromCsv(txt, pendingTauCsv);
+                    setCsvStatus(`已讀取 ${f.name}${pendingTauCsv ? '' : '，請再上傳 TravelTimes.csv'}`);
+                    tryBuildCustomFromCsv(txt, pendingTauCsv);
                     e.target.value = '';
                   }}
                 />
@@ -1225,28 +1203,28 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                     if (!f) return;
                     const txt = await f.text();
                     setPendingTauCsv(txt);
-                    setDemoCsvStatus(`已讀取 ${f.name}${pendingCharsCsv ? '' : '，請再上傳 Chars.csv'}`);
-                    tryBuildCustomDemoFromCsv(pendingCharsCsv, txt);
+                    setCsvStatus(`已讀取 ${f.name}${pendingCharsCsv ? '' : '，請再上傳 Chars.csv'}`);
+                    tryBuildCustomFromCsv(pendingCharsCsv, txt);
                     e.target.value = '';
                   }}
                 />
               </label>
-              {customDemoRegion && (
+              {customCsvRegion && (
                 <button
                   onClick={() => {
-                    setCustomDemoRegion(null);
+                    setCustomCsvRegion(null);
                     setPendingCharsCsv(null);
                     setPendingTauCsv(null);
-                    setDemoCsvStatus(null);
+                    setCsvStatus(null);
                   }}
                   className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1.5 text-[11px] text-slate-300"
                 >
-                  還原 10 區範例
+                  清除重傳
                 </button>
               )}
             </div>
-            {demoCsvStatus && (
-              <div className="w-full text-[11px] text-cyan-300">{demoCsvStatus}</div>
+            {csvStatus && (
+              <div className="w-full text-[11px] text-cyan-300">{csvStatus}</div>
             )}
           </div>
         )}
@@ -1313,7 +1291,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                   }`}
                 >
                   {pid === 'IGC_DEFAULT'
-                    ? 'IGC.CSM 預設'
+                    ? 'IGC.CSM 標準預設'
                     : pid === 'ARSW_V1'
                     ? 'ARSW Table V(1)'
                     : 'ARSW Table V(3)'}
@@ -1338,7 +1316,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                       : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  -η 擁擠力（套件預設）
+                  -η 擁擠力（標準預設）
                 </button>
                 <button
                   onClick={() => updateParam('etaSign', 1)}
@@ -1348,7 +1326,7 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                       : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  +η 聚集力（論文原文）
+                  +η 聚集力（ARSW 論文原版）
                 </button>
               </div>
             </div>
@@ -1428,10 +1406,10 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                 <Sparkles className="h-4 w-4 text-emerald-400 shrink-0" />
                 <div>
                   <div className="text-xs font-bold text-emerald-200">
-                    一鍵預設：中捷綠線延伸彰化（彰化市 ↔ 臺中市區 -25%）
+                    範例衝擊：中捷延伸彰化（彰化市 ↔ 臺中市區通勤縮短 25%）
                   </div>
                   <div className="text-[10px] text-slate-400">
-                    立即模擬捷運通車後對彰化市樓地板價格 Q、居住人口與大英帝國投報率的帶動
+                    模擬軌道通車對各區樓地板價格 Q、居住人口與工資分布的空間均衡影響
                   </div>
                 </div>
               </div>
@@ -1911,15 +1889,25 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                 )}
               </div>
 
-              <button
-                onClick={() => handleSyncToFinance()}
-                className="flex items-center gap-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition shrink-0"
-              >
-                <ArrowRightCircle className="h-4 w-4" />
-                {syncJustApplied
-                  ? '✓ 已同步至財務試算！'
-                  : '一鍵將目標區樓地板價格變動連動至財務試算'}
-              </button>
+              {activeCase ? (
+                <button
+                  onClick={() => handleSyncToFinance()}
+                  className="flex items-center gap-2 rounded-lg bg-emerald-500 hover:bg-emerald-400 px-4 py-2.5 text-xs font-bold text-slate-950 shadow-lg shadow-emerald-500/20 transition shrink-0"
+                >
+                  <ArrowRightCircle className="h-4 w-4" />
+                  {syncJustApplied
+                    ? '✓ 已同步至財務試算！'
+                    : '一鍵將目標區樓地板價格變動連動至財務試算'}
+                </button>
+              ) : (
+                <button
+                  disabled
+                  className="flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3.5 py-2 text-[11px] font-medium text-slate-400 cursor-not-allowed shrink-0"
+                >
+                  <Info className="h-3.5 w-3.5 text-slate-500" />
+                  請先於總覽頁輸入地址建立物件，即可一鍵連動模擬結果
+                </button>
+              )}
             </div>
           )}
 
@@ -1973,48 +1961,61 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
               )}
             </div>
 
-            {/* VIEW 1: CHOROPLETH MAP (OR 10-ZONE ABSTRACT GRID FOR DEMO MODE) */}
+            {/* VIEW 1: CHOROPLETH MAP (OR ABSTRACT GRID FOR CUSTOM CSV MODE) */}
             {resultView === 'map' && (
               <div>
-                {regionMode === 'demo' && simulation ? (
-                  <div className="p-4 space-y-3">
-                    <div className="text-xs text-slate-400">
-                      課程 10 區範例為抽象幾何空間（無經緯度邊界），以下以色階矩陣呈現各區{' '}
-                      <strong className="text-cyan-300">{METRIC_META[mapMetric].label}</strong> 變動（點擊卡片切換連動目標區）：
-                    </div>
-                    <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                      {simulation.comparison.zones.map((z) => {
-                        const val = z[mapMetric];
-                        const isSel = z.zoneId === syncTargetZoneId;
-                        return (
-                          <button
-                            key={z.zoneId}
-                            onClick={() => setSyncTargetZoneId(z.zoneId)}
-                            className={`rounded-xl border p-3 text-left transition ${
-                              isSel
-                                ? 'border-amber-400 ring-1 ring-amber-400/50'
-                                : 'border-slate-800 hover:border-slate-600'
-                            }`}
-                            style={{
-                              backgroundColor: `${getDivergingColor(val)}26`,
-                            }}
-                          >
-                            <div className="text-xs font-bold text-slate-100">{z.zoneName}</div>
-                            <div
-                              className="text-lg font-bold font-mono mt-1"
-                              style={{ color: val >= 0 ? '#34d399' : '#fb7185' }}
+                {regionMode === 'csv' ? (
+                  simulation ? (
+                    <div className="p-4 space-y-3">
+                      <div className="text-xs text-slate-400">
+                        自訂 CSV 分區無地理邊界座標，以下以色階矩陣呈現各分區{' '}
+                        <strong className="text-cyan-300">{METRIC_META[mapMetric].label}</strong> 變動（點擊卡片切換目標區）：
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                        {simulation.comparison.zones.map((z) => {
+                          const val = z[mapMetric];
+                          const isSel = z.zoneId === syncTargetZoneId;
+                          return (
+                            <button
+                              key={z.zoneId}
+                              onClick={() => setSyncTargetZoneId(z.zoneId)}
+                              className={`rounded-xl border p-3 text-left transition ${
+                                isSel
+                                  ? 'border-amber-400 ring-1 ring-amber-400/50'
+                                  : 'border-slate-800 hover:border-slate-600'
+                              }`}
+                              style={{
+                                backgroundColor: `${getDivergingColor(val)}26`,
+                              }}
                             >
-                              {formatSignedPct(val)}
-                            </div>
-                            <div className="text-[10px] text-slate-400 mt-1 space-y-0.5 font-mono">
-                              <div>Q: {formatSignedPct(z.Q_pct, 1)}</div>
-                              <div>H_R: {formatSignedPct(z.H_R_pct, 1)}</div>
-                            </div>
-                          </button>
-                        );
-                      })}
+                              <div className="text-xs font-bold text-slate-100">{z.zoneName}</div>
+                              <div
+                                className="text-lg font-bold font-mono mt-1"
+                                style={{ color: val >= 0 ? '#34d399' : '#fb7185' }}
+                              >
+                                {formatSignedPct(val)}
+                              </div>
+                              <div className="text-[10px] text-slate-400 mt-1 space-y-0.5 font-mono">
+                                <div>Q: {formatSignedPct(z.Q_pct, 1)}</div>
+                                <div>H_R: {formatSignedPct(z.H_R_pct, 1)}</div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="h-[340px] flex flex-col items-center justify-center p-6 text-center space-y-2 text-slate-400">
+                      <FileSpreadsheet className="h-9 w-9 text-cyan-400/70" />
+                      <div className="text-sm font-semibold text-slate-200">
+                        尚未上傳自訂分區 CSV 資料
+                      </div>
+                      <p className="text-xs max-w-md leading-relaxed">
+                        請於上方工具列上傳 <code className="text-amber-200">Chars.csv</code> 與{' '}
+                        <code className="text-amber-200">TravelTimes.csv</code>，或直接點選上方全臺六大生活圈即時進行空間均衡模擬。
+                      </p>
+                    </div>
+                  )
                 ) : (
                   <div className="relative h-[440px] w-full bg-slate-950">
                     <div ref={mapContainerRef} className="h-full w-full z-0" />
@@ -2169,11 +2170,13 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
                           </td>
                           <td className="px-2.5 py-2 text-center">
                             <button
+                              disabled={!activeCase}
+                              title={activeCase ? '將此區樓地板價變動連動至財務試算' : '請先建立分析物件'}
                               onClick={() => {
                                 setSyncTargetZoneId(z.zoneId);
                                 handleSyncToFinance(z);
                               }}
-                              className="rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/30 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 transition"
+                              className="rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/30 disabled:opacity-35 disabled:cursor-not-allowed px-2 py-0.5 text-[10px] font-semibold text-emerald-300 transition"
                             >
                               連動
                             </button>

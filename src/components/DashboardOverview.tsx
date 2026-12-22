@@ -4,11 +4,15 @@ import {
   ArrowRight,
   Award,
   Building,
+  Calculator,
   CheckCircle2,
   Copy,
   Crosshair,
+  Globe2,
   Info,
   Loader2,
+  MapPin,
+  Plus,
   Scale,
   Search,
   ShieldAlert,
@@ -41,13 +45,13 @@ import type { TabId } from './Layout';
 
 export interface DashboardOverviewProps {
   cases: PropertyCase[];
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   benchmarkCase: PropertyCase | null;
-  scoreResult: PropertyScoreResult;
+  scoreResult: PropertyScoreResult | null;
   benchmarkScoreResult: PropertyScoreResult | null;
-  activeScenarioResult: PartitionScenarioResult;
+  activeScenarioResult: PartitionScenarioResult | null;
   benchmarkScenarioResult: PartitionScenarioResult | null;
-  activeIncomeCapResult: IncomeCapResult;
+  activeIncomeCapResult: IncomeCapResult | null;
   benchmarkIncomeCapResult: IncomeCapResult | null;
   activeTownship: TownshipRecord | null;
   syncedUpside: SpatialUpsideSync | null;
@@ -59,6 +63,7 @@ export interface DashboardOverviewProps {
   onDuplicateCase: (id: string) => void;
   onDeleteCase: (id: string) => void;
   onNavigateTab: (tab: TabId) => void;
+  onOpenAddModal: () => void;
   onQuickAnalyzeAddress: (
     query: string,
     overrides?: { askingPriceWan?: number; totalPing?: number }
@@ -132,6 +137,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   onDuplicateCase,
   onDeleteCase,
   onNavigateTab,
+  onOpenAddModal,
   onQuickAnalyzeAddress,
   onQuickOverrideCaseSpecs,
   isGeocodingAddress,
@@ -140,19 +146,20 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
   const [quickQuery, setQuickQuery] = useState('');
   const [quickPriceInput, setQuickPriceInput] = useState<string>('');
   const [quickPingInput, setQuickPingInput] = useState<string>('');
-  const [inlinePrice, setInlinePrice] = useState<number>(activeCase.askingPriceWan);
-  const [inlinePing, setInlinePing] = useState<number>(activeCase.totalPing);
-  const [inlineRooms, setInlineRooms] = useState<number>(activeCase.targetRooms);
+  const [inlinePrice, setInlinePrice] = useState<number>(activeCase?.askingPriceWan ?? 1200);
+  const [inlinePing, setInlinePing] = useState<number>(activeCase?.totalPing ?? 35);
+  const [inlineRooms, setInlineRooms] = useState<number>(activeCase?.targetRooms ?? 5);
 
   useEffect(() => {
+    if (!activeCase) return;
     setInlinePrice(activeCase.askingPriceWan);
     setInlinePing(activeCase.totalPing);
     setInlineRooms(activeCase.targetRooms);
   }, [
-    activeCase.id,
-    activeCase.askingPriceWan,
-    activeCase.totalPing,
-    activeCase.targetRooms,
+    activeCase?.id,
+    activeCase?.askingPriceWan,
+    activeCase?.totalPing,
+    activeCase?.targetRooms,
   ]);
 
   const handleQuickAnalyzeSubmit = async (e: React.FormEvent) => {
@@ -172,6 +179,177 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
     setQuickQuery(chip);
     await onQuickAnalyzeAddress(chip);
   };
+
+  // PUBLIC PRODUCT WELCOME / ONBOARDING HERO WHEN NO CASE EXISTS YET
+  if (!activeCase || !scoreResult || !activeScenarioResult || !activeIncomeCapResult) {
+    return (
+      <div className="space-y-6">
+        <section className="rounded-3xl border border-cyan-500/30 bg-gradient-to-br from-slate-900 via-cyan-950/30 to-emerald-950/20 p-6 sm:p-10 shadow-2xl">
+          <div className="max-w-4xl mx-auto text-center space-y-5">
+            <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3.5 py-1 text-xs font-semibold text-emerald-300">
+              <Sparkles className="h-3.5 w-3.5" />
+              全臺 368 鄉鎮市區官方開放資料 × 量化空間均衡模型 (QSM)
+            </div>
+
+            <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-slate-50 leading-tight">
+              輸入全臺任一地址或地標，立即啟動全套包租公投資分析
+            </h1>
+
+            <p className="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto leading-relaxed">
+              整合內政部實價登錄、戶政青壯人口、財政部所得、主計總處 16 產業普查、OSRM 實際道路通勤與臺灣最新稅貸法規，一鍵產出六維投資評分、四方案隔套財務模型與空間增值模擬。
+            </p>
+
+            {/* Primary Address Search Form */}
+            <form
+              onSubmit={handleQuickAnalyzeSubmit}
+              className="grid grid-cols-1 md:grid-cols-12 gap-2.5 text-left pt-2"
+            >
+              <div className="md:col-span-6 relative">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-cyan-400" />
+                <input
+                  type="text"
+                  value={quickQuery}
+                  onChange={(e) => setQuickQuery(e.target.value)}
+                  placeholder="輸入門牌、路段或地標（如 台北市大安區和平東路、台中市西屯區逢甲路、竹科）"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950/90 pl-10 pr-3 py-3 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-2 focus:ring-cyan-400/30"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <input
+                  type="number"
+                  min={100}
+                  step={10}
+                  value={quickPriceInput}
+                  onChange={(e) => setQuickPriceInput(e.target.value)}
+                  placeholder="選填開價(萬)"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3 py-3 text-sm font-mono text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <input
+                  type="number"
+                  min={8}
+                  step={1}
+                  value={quickPingInput}
+                  onChange={(e) => setQuickPingInput(e.target.value)}
+                  placeholder="選填坪數(坪)"
+                  className="w-full rounded-xl border border-slate-700 bg-slate-950/90 px-3 py-3 text-sm font-mono text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <button
+                  type="submit"
+                  disabled={isGeocodingAddress || !quickQuery.trim()}
+                  className="w-full h-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-gradient-to-r from-cyan-500 to-emerald-500 px-4 py-3 text-sm font-bold text-slate-950 hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-lg shadow-emerald-950/40"
+                >
+                  {isGeocodingAddress ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      分析中…
+                    </>
+                  ) : (
+                    <>
+                      <Crosshair className="h-4 w-4" />
+                      一鍵分析
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+
+            {/* Example Try-It Chips + Manual Add Button */}
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <span className="text-xs text-slate-400">點選熱門區域立即體驗：</span>
+              {EXAMPLE_ADDRESS_CHIPS.map((chip) => (
+                <button
+                  key={chip}
+                  type="button"
+                  disabled={isGeocodingAddress}
+                  onClick={() => handleExampleChip(chip)}
+                  className="rounded-full border border-slate-700 bg-slate-950/80 px-3 py-1 text-xs font-medium text-slate-200 hover:border-cyan-400/60 hover:text-cyan-200 transition disabled:opacity-50"
+                >
+                  {chip}
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={onOpenAddModal}
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3.5 py-1 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 transition"
+              >
+                <Plus className="h-3.5 w-3.5" /> 手動新增看房物件
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* 3 Core Platform Capabilities Cards */}
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 flex flex-col justify-between space-y-4">
+            <div className="space-y-2">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-400">
+                <MapPin className="h-5 w-5" />
+              </div>
+              <h3 className="text-base font-bold text-slate-100">
+                全台 368 區實登行情與租客需求
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                即時查詢全臺各鄉鎮實價買賣中位數、套房／整層租金、20–39 歲青壯比例、家戶中位所得與 16 大產業區位商數（LQ），並支援拖曳實登 CSV 執行特徵價格 OLS 迴歸。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('market')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-300 hover:text-emerald-200"
+            >
+              直接瀏覽全台 368 區行情 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 flex flex-col justify-between space-y-4">
+            <div className="space-y-2">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-cyan-500/15 border border-cyan-500/30 text-cyan-400">
+                <Calculator className="h-5 w-5" />
+              </div>
+              <h3 className="text-base font-bold text-slate-100">
+                隔套財務引擎與升息壓力測試
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                並列比較 4 組購屋與隔間方案，內建央行第七波信用管制檢核、寬限期與本息攤還現金流、房地合一稅 2.0、H-1 公安提醒、收益還原估價與 ETF 機會成本對決。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('dynamics')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200"
+            >
+              探索 20 年租金循環與剩餘法地價 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <div className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5 flex flex-col justify-between space-y-4">
+            <div className="space-y-2">
+              <div className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-400">
+                <Globe2 className="h-5 w-5" />
+              </div>
+              <h3 className="text-base font-bold text-slate-100">
+                QSM 空間均衡模型與 3D 格局
+              </h3>
+              <p className="text-xs text-slate-400 leading-relaxed">
+                以 ARSW (2015) 量化空間均衡模型結合 OSRM 實際路網通勤，匯入 KML/SHP 模擬捷運通車或園區擴建對樓地板價格的帶動，並支援 NLSC 分區圖資與 3D 樓層剖面檢視。
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigateTab('berlin')}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+            >
+              啟動全台 QSM 空間均衡模擬 <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
   const totalWeight = Math.max(
     0.001,
     weights.cashflow +
@@ -275,7 +453,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 type="text"
                 value={quickQuery}
                 onChange={(e) => setQuickQuery(e.target.value)}
-                placeholder="輸入門牌、路段或地標（如 台中市西屯區逢甲路、彰化市自由街490號、竹科）"
+                placeholder="輸入門牌、路段或地標（如 台北市大安區和平東路、台中市西屯區逢甲路、竹科）"
                 className="w-full rounded-xl border border-slate-700 bg-slate-950 pl-9 pr-3 py-2 text-xs sm:text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-400 focus:outline-none focus:ring-1 focus:ring-cyan-400/40"
               />
             </div>
@@ -455,11 +633,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                   <span className="rounded-md bg-slate-800/90 border border-slate-700 px-2 py-0.5 text-[11px] font-medium text-slate-300">
                     {activeCase.buildingType} · {activeCase.ageYears}年
                   </span>
-                  {activeCase.isBenchmark && (
-                    <span className="rounded-md bg-cyan-500/15 border border-cyan-500/30 px-2 py-0.5 text-[11px] font-semibold text-cyan-300">
-                      課程基準標竿
-                    </span>
-                  )}
                 </div>
                 <p className="text-xs sm:text-sm text-slate-400 mt-1">
                   {activeCase.address}
@@ -787,7 +960,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             <div>
               <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
                 <Scale className="h-4 w-4 text-cyan-400" />
-                實戰標竿橫向對照（本案 vs 基準標竿物件）
+                物件橫向並排對比（本案 vs 對照物件）
               </h3>
               <p className="text-xs text-slate-400 mt-0.5">
                 對比現金流效率、土地持分保值與進場門檻差異（ETF 基準預設 5% 為臺灣 0050/0056 扣通膨保守年化參考，可於財務頁自訂）
@@ -902,8 +1075,13 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               </table>
             </div>
           ) : (
-            <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-6 text-center text-xs text-slate-400">
-              目前尚未設定獨立基準物件，可透過右上角「新增看房物件」建立第二個物件以進行對照。
+            <div className="rounded-xl border border-dashed border-slate-800 bg-slate-950/60 p-6 text-center space-y-2.5">
+              <p className="text-xs text-slate-300 font-medium">
+                再分析第二個物件即可在此並排對比各項財務與六維評分指標
+              </p>
+              <p className="text-[11px] text-slate-500">
+                可於上方輸入另一處台灣地址，或點擊右側卡片的「複製」建立議價版本進行橫向比較。
+              </p>
             </div>
           )}
         </section>
@@ -943,11 +1121,6 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                           <span className="text-sm font-bold text-slate-100 truncate">
                             {item.name}
                           </span>
-                          {item.isBenchmark && (
-                            <span className="rounded bg-cyan-500/20 px-1.5 py-0.5 text-[9px] font-bold text-cyan-300 shrink-0">
-                              基準
-                            </span>
-                          )}
                         </div>
                         <p className="text-[11px] text-slate-400 truncate mt-0.5">
                           {item.county}
@@ -1000,16 +1173,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                       >
                         <Copy className="h-3.5 w-3.5" />
                       </button>
-                      {cases.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteCase(item.id)}
-                          className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition"
-                          title="刪除此物件"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteCase(item.id)}
+                        className="rounded-md p-1 text-slate-400 hover:bg-slate-800 hover:text-rose-400 transition"
+                        title="刪除此物件"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
                 </div>

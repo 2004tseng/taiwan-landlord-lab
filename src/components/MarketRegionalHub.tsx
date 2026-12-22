@@ -54,7 +54,7 @@ import type {
 } from '../types';
 
 export interface MarketRegionalHubProps {
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   townships: TownshipRecord[];
   nationalBaseline: NationalSectorBaseline | null;
   hedonicSample: HedonicTransaction[];
@@ -90,14 +90,14 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
     }
     return map;
   }, [provenance]);
-  // 1. 368-Township browser state (auto-synced with activeCase)
-  const [selectedCounty, setSelectedCounty] = useState(activeCase.county || '彰化縣');
-  const [selectedTown, setSelectedTown] = useState(activeCase.township || '彰化市');
+  // 1. 368-Township browser state (auto-synced with activeCase when present, else 臺北市大安區)
+  const [selectedCounty, setSelectedCounty] = useState(activeCase?.county || '臺北市');
+  const [selectedTown, setSelectedTown] = useState(activeCase?.township || '大安區');
 
   useEffect(() => {
-    if (activeCase.county) setSelectedCounty(activeCase.county);
-    if (activeCase.township) setSelectedTown(activeCase.township);
-  }, [activeCase.id, activeCase.county, activeCase.township]);
+    if (activeCase?.county) setSelectedCounty(activeCase.county);
+    if (activeCase?.township) setSelectedTown(activeCase.township);
+  }, [activeCase?.id, activeCase?.county, activeCase?.township]);
 
   const counties = useMemo(() => {
     const seen = new Set<string>();
@@ -199,11 +199,12 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
   const olsModel1 = useMemo(() => runHedonicModel1(activeTxs), [activeTxs]);
   const olsModel2 = useMemo(() => runHedonicModel2(activeTxs), [activeTxs]);
 
-  const activeAskingUnitPrice =
-    activeCase.askingPriceWan / Math.max(1, activeCase.totalPing);
+  const activeAskingUnitPrice = activeCase
+    ? activeCase.askingPriceWan / Math.max(1, activeCase.totalPing)
+    : 0;
 
   const activePrediction = useMemo(() => {
-    if (olsModel2.coefficients.length === 0) return null;
+    if (!activeCase || olsModel2.coefficients.length === 0) return null;
     return predictHedonicPrice(olsModel2, {
       distKm: activeCase.distToCenterKm,
       age: activeCase.ageYears,
@@ -217,8 +218,8 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
   const handleMoiCsvFile = async (file: File) => {
     try {
       const text = await file.text();
-      const centerLat = selectedTownship?.lat ?? activeCase.lat;
-      const centerLng = selectedTownship?.lng ?? activeCase.lng;
+      const centerLat = selectedTownship?.lat ?? activeCase?.lat ?? 25.033;
+      const centerLng = selectedTownship?.lng ?? activeCase?.lng ?? 121.565;
       const { transactions, skippedCount } = parseMoiRealEstateCsv(
         text,
         centerLat,
@@ -247,6 +248,11 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
   const rental591 = useMemo(() => analyze591Paste(pasteText), [pasteText]);
 
   const handleApply591Median = (medianRent: number, roomLabel: string) => {
+    if (!activeCase) {
+      setApplied591Notice('請先於上方輸入地址建立看房物件，即可一鍵套用租金中位數至財務試算。');
+      setTimeout(() => setApplied591Notice(null), 4000);
+      return;
+    }
     const rentWan = Number((medianRent / 10000).toFixed(3));
     const nextScenarios = activeCase.scenarios.map((sc, idx) =>
       idx === activeCase.activeScenarioIndex
@@ -268,6 +274,26 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
   };
 
   // 5. Infrastructure Tic-Tac-Toe (井字分析法)
+  const [standaloneInfraItems, setStandaloneInfraItems] = useState<InfraTicTacToeItem[]>([
+    {
+      id: 'sample-infra-1',
+      name: '捷運新站／轉乘節點',
+      completionYears: 4,
+      probability: 80,
+      rationale: '已動工主體工程，屬近程高確定性利多',
+      source: '示範',
+    },
+    {
+      id: 'sample-infra-2',
+      name: '科技園區二期擴建',
+      completionYears: 6,
+      probability: 70,
+      rationale: '已通過環評與區段徵收程序',
+      source: '示範',
+    },
+  ]);
+  const infraList = activeCase ? activeCase.infraItems : standaloneInfraItems;
+
   const [newInfraName, setNewInfraName] = useState('');
   const [newInfraYears, setNewInfraYears] = useState(4);
   const [newInfraProb, setNewInfraProb] = useState(75);
@@ -283,7 +309,11 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
       rationale: newInfraRationale.trim() || '使用者新增追蹤建設',
       source: '自訂',
     };
-    onUpdateCase({ infraItems: [...activeCase.infraItems, item] });
+    if (activeCase) {
+      onUpdateCase({ infraItems: [...activeCase.infraItems, item] });
+    } else {
+      setStandaloneInfraItems((prev) => [...prev, item]);
+    }
     setNewInfraName('');
     setNewInfraRationale('');
   };
@@ -292,20 +322,30 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
     id: string,
     patch: Partial<InfraTicTacToeItem>
   ) => {
-    onUpdateCase({
-      infraItems: activeCase.infraItems.map((it) =>
-        it.id === id ? { ...it, ...patch } : it
-      ),
-    });
+    if (activeCase) {
+      onUpdateCase({
+        infraItems: activeCase.infraItems.map((it) =>
+          it.id === id ? { ...it, ...patch } : it
+        ),
+      });
+    } else {
+      setStandaloneInfraItems((prev) =>
+        prev.map((it) => (it.id === id ? { ...it, ...patch } : it))
+      );
+    }
   };
 
   const handleDeleteInfra = (id: string) => {
-    onUpdateCase({
-      infraItems: activeCase.infraItems.filter((it) => it.id !== id),
-    });
+    if (activeCase) {
+      onUpdateCase({
+        infraItems: activeCase.infraItems.filter((it) => it.id !== id),
+      });
+    } else {
+      setStandaloneInfraItems((prev) => prev.filter((it) => it.id !== id));
+    }
   };
 
-  const infraScatterData = activeCase.infraItems.map((it) => ({
+  const infraScatterData = infraList.map((it) => ({
     name: it.name,
     x: it.completionYears,
     y: it.probability,
@@ -705,8 +745,8 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
               特徵價格迴歸（Hedonic OLS · Rosen 1974）與本案開價溢價檢驗
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              預設載入內政部實價登錄（MOI PLVR{' '}
-              {provByKey.hedonic?.period || '最新期別'}）彰化市 {hedonicSample.length} 筆住宅成交樣本，並支援拖曳全台任一縣市實價 CSV 即時重跑 OLS
+              實價登錄成屋特徵價格示範樣本（內政部 PLVR{' '}
+              {provByKey.hedonic?.period || '最新期別'} 彰化市 {hedonicSample.length} 筆最新實登），支援拖曳全臺任一縣市實登 CSV 即時重跑 OLS
             </p>
           </div>
 
@@ -781,7 +821,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
         </div>
 
         {/* Active property asking-price premium check */}
-        {activePrediction && (
+        {activePrediction && activeCase && (
           <div className="mb-5 rounded-xl border border-slate-800 bg-slate-950/70 p-4 grid grid-cols-2 lg:grid-cols-5 gap-3 items-center">
             <div>
               <div className="text-[11px] text-slate-400">本案模型預測合理單價</div>
@@ -954,7 +994,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
               onClick={() => setPasteText(SAMPLE_591_TEXT)}
               className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] text-slate-300 hover:bg-slate-800"
             >
-              載入彰化範例資料
+              載入示範租屋清單
             </button>
           </div>
 
@@ -1137,7 +1177,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/60">
-                {activeCase.infraItems.map((it) => (
+                {infraList.map((it) => (
                   <tr key={it.id}>
                     <td className="py-1.5 pr-1">
                       <input

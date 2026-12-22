@@ -18,8 +18,8 @@ export const BERLIN_PRESETS: Record<
   { label: string; description: string; params: BerlinParams }
 > = {
   IGC_DEFAULT: {
-    label: 'IGC.CSM (QSM) 基準預設',
-    description: 'R 套件 IGC.CSM 量化空間均衡預設參數（δ、η、ρ 取自 ARSW 2015 Table V(1)）',
+    label: 'IGC.CSM 標準預設',
+    description: 'R 套件 IGC.CSM 量化空間均衡標準參數（δ、η、ρ 取自 ARSW 2015 Table V(1)）',
     params: {
       alpha: 0.7,
       beta: 0.7,
@@ -286,7 +286,7 @@ export function invertModel(
 }
 
 /**
- * Helper matching Colab's `faster_commute(tau, zones_from, zones_to, cut)` using 0-based indices.
+ * Reduces bilateral travel times between two zone groups by `cut` (0-based indices).
  */
 export function fasterCommute(
   tau: number[][],

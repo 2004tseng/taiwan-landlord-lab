@@ -576,7 +576,7 @@ function matchTownshipByText(
     return [...inCounty].sort((a, b) => b.population - a.population)[0] ?? null;
   }
 
-  // 3. Match township name directly (e.g., 彰化市自由街490號 -> 彰化市; 西屯區逢甲路 -> 西屯區)
+  // 3. Match township name directly (e.g., 彰化市中正路 -> 彰化市; 西屯區逢甲路 -> 西屯區)
   const townMatches = townships.filter((t) => normalizedQuery.includes(t.town));
   if (townMatches.length > 0) {
     return [...townMatches].sort((a, b) => b.population - a.population)[0];

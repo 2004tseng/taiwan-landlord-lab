@@ -42,10 +42,20 @@ import type {
 } from '../types';
 
 export interface DynamicsAndExitProps {
-  activeCase: PropertyCase;
+  activeCase: PropertyCase | null;
   activeTownship: TownshipRecord | null;
   onUpdateCase: (patch: Partial<PropertyCase>) => void;
 }
+
+const DEFAULT_LEGAL_CHECKLIST: LegalChecklistState = {
+  isIndependentHouse: false,
+  hasDownstairsConsent: false,
+  hasInteriorRenoPermit: true,
+  hasH1FireSafetyPlan: false,
+  hasIllegalAdditionRisk: false,
+  zoningCompliant: true,
+  taxDeclaredForSubsidy: true,
+};
 
 const DEFAULT_OWNERS: RightsTransformOwner[] = [
   { name: '地主 A（原臨路店面）', preValueWan: 2400, selectedValueWan: 3200 },
@@ -95,16 +105,16 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
     }));
   };
 
-  // 2. Residual Land Value (auto-preloaded from activeCase + activeTownship)
+  // 2. Residual Land Value (auto-preloaded from activeCase + activeTownship, or general Taiwan defaults)
   const buildDefaultResidual = (): ResidualLandInput => ({
-    siteAreaPing: Math.max(15, activeCase.landPing || 32),
-    baseFar: Math.max(1.0, activeCase.zoningFar || 2.0),
+    siteAreaPing: Math.max(15, activeCase?.landPing || 30),
+    baseFar: Math.max(1.0, activeCase?.zoningFar || 2.0),
     farBonusRate: 0.2,
-    bcr: Math.max(0.3, Math.min(0.8, activeCase.zoningBcr || 0.6)),
+    bcr: Math.max(0.3, Math.min(0.8, activeCase?.zoningBcr || 0.6)),
     salesPingFactor: 1.55,
     expectedPricePerPingWan: Math.max(
       25,
-      Math.round((activeTownship?.saleUnitPriceMedian ?? 28) * 1.35)
+      Math.round((activeTownship?.saleUnitPriceMedian ?? 38) * 1.35)
     ),
     constructionCostPerPingWan: 16,
     overheadRate: 0.12,
@@ -118,7 +128,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
   useEffect(() => {
     setResidualInput(buildDefaultResidual());
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeCase.id, activeCase.landPing, activeCase.zoningFar, activeTownship?.townId]);
+  }, [activeCase?.id, activeCase?.landPing, activeCase?.zoningFar, activeTownship?.townId]);
 
   const residualResult = useMemo(
     () => computeResidualLandValue(residualInput),
@@ -132,14 +142,14 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
 
   // 3. Urban Renewal & Rights Transformation
   const [renewalInput, setRenewalInput] = useState<UrbanRenewalInput>({
-    siteAreaPing: Math.max(120, Math.round((activeCase.landPing || 32) * 8)),
-    baseFar: Math.max(1.5, activeCase.zoningFar || 2.4),
+    siteAreaPing: Math.max(120, Math.round((activeCase?.landPing || 30) * 8)),
+    baseFar: Math.max(1.5, activeCase?.zoningFar || 2.4),
     farBonusRate: 0.35,
     farTransferRate: 0.15,
     salesPingFactor: 1.6,
     newPricePerPingWan: Math.max(
       35,
-      Math.round((activeTownship?.saleUnitPriceMedian ?? 30) * 1.55)
+      Math.round((activeTownship?.saleUnitPriceMedian ?? 38) * 1.55)
     ),
     constructionCostPerPingWan: 20,
     overheadRate: 0.12,
@@ -149,6 +159,10 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
   });
 
   const [owners, setOwners] = useState<RightsTransformOwner[]>(DEFAULT_OWNERS);
+  const [standaloneChecklist, setStandaloneChecklist] =
+    useState<LegalChecklistState>(DEFAULT_LEGAL_CHECKLIST);
+
+  const currentChecklist = activeCase?.legalChecklist ?? standaloneChecklist;
 
   const renewalResult = useMemo(
     () => computeUrbanRenewal(renewalInput),
@@ -168,18 +182,23 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
   // 4. Legal Checklist Handler
   const toggleChecklist = (key: keyof LegalChecklistState) => {
     const next = {
-      ...activeCase.legalChecklist,
-      [key]: !activeCase.legalChecklist[key],
+      ...currentChecklist,
+      [key]: !currentChecklist[key],
     };
     if (key === 'isIndependentHouse' && next.isIndependentHouse) {
       next.hasDownstairsConsent = true;
     }
-    onUpdateCase({ legalChecklist: next });
+    if (activeCase) {
+      onUpdateCase({ legalChecklist: next });
+    } else {
+      setStandaloneChecklist(next);
+    }
   };
 
   const activeRooms =
-    activeCase.scenarios[activeCase.activeScenarioIndex]?.rooms ??
-    activeCase.targetRooms;
+    activeCase?.scenarios[activeCase.activeScenarioIndex]?.rooms ??
+    activeCase?.targetRooms ??
+    5;
 
   const legalItems: Array<{
     key: keyof LegalChecklistState;
@@ -198,34 +217,34 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
       title: '已取得直下層所有權人同意書（內政部 96 年令）',
       desc: '集合住宅／公寓增設兩間以上衛浴或更動隔間，依內政部 96 年台內營字第 0960801151 號令與地方建管規定須檢附直下層同意書。',
       highlightWarn:
-        !activeCase.legalChecklist.isIndependentHouse &&
-        !activeCase.legalChecklist.hasDownstairsConsent,
+        !currentChecklist.isIndependentHouse &&
+        !currentChecklist.hasDownstairsConsent,
     },
     {
       key: 'hasInteriorRenoPermit',
       title: '已規劃合法室內裝修審查許可（《建築法》§77-2）',
       desc: '六層以上集合住宅或供公眾使用建築進行隔間變更，須由開業建築師簽證送審並取得室內裝修合格證。',
-      highlightWarn: !activeCase.legalChecklist.hasInteriorRenoPermit,
+      highlightWarn: !currentChecklist.hasInteriorRenoPermit,
     },
     {
       key: 'hasH1FireSafetyPlan',
       title: 'H-1 類組公安申報與防火區劃（內政部 107 年函釋 · ≥ 6 間強制）',
-      desc: `本案目前規劃 ${activeRooms} 間。依內政部 107 年函釋，隔成 6 間以上或達 10 床即屬 H-1 供公眾使用建築物，須採耐燃一級材料、防火門與定期公安申報。`,
+      desc: `目前規劃 ${activeRooms} 間。依內政部 107 年函釋，隔成 6 間以上或達 10 床即屬 H-1 供公眾使用建築物，須採耐燃一級材料、防火門與定期公安申報。`,
       highlightWarn:
-        activeRooms >= 6 && !activeCase.legalChecklist.hasH1FireSafetyPlan,
+        activeRooms >= 6 && !currentChecklist.hasH1FireSafetyPlan,
     },
     {
       key: 'hasIllegalAdditionRisk',
       title: '存在既有頂加／陽台外推／夾層違建風險',
       desc: '若將既有違建一併隔套出租，除面臨即報即拆外，亦會影響銀行核貸成數與保險理賠。',
       isRiskFlag: true,
-      highlightWarn: activeCase.legalChecklist.hasIllegalAdditionRisk,
+      highlightWarn: currentChecklist.hasIllegalAdditionRisk,
     },
     {
       key: 'zoningCompliant',
       title: '符合都市計畫使用分區規範',
       desc: '確認標的位於住宅區或商業區，避免工業宅／乙工違法隔套遭勒令停用與連續罰鍰。',
-      highlightWarn: !activeCase.legalChecklist.zoningCompliant,
+      highlightWarn: !currentChecklist.zoningCompliant,
     },
     {
       key: 'taxDeclaredForSubsidy',
@@ -311,7 +330,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
             </div>
           </div>
           <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
-            <div className="text-[10px] font-sans text-slate-400">第 20 年期末存量</div>
+            <div className="text-[10px] font-sans text-slate-400">第 20 年總存量</div>
             <div className="text-lg font-extrabold text-slate-100 mt-0.5">
               {Math.round(sfResult.year20Stock).toLocaleString()} 戶
             </div>
@@ -513,7 +532,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               剩餘法倒推土地價值（Residual Land Value · 自動帶入本案地坪與容積）
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              以建商開發角度倒推本案 {activeCase.landPing} 坪土地的合理地價底線，驗證透天厝土地保值支撐力
+              以建商開發角度倒推 {residualInput.siteAreaPing} 坪土地的合理地價底線，驗證透天厝土地保值支撐力
             </p>
           </div>
           <button
@@ -655,10 +674,9 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                   {Math.round(residualResult.affordableLandTotalWan).toLocaleString()} 萬
                 </div>
                 <div className="text-[10px] font-sans text-slate-400">
-                  占本案開價{' '}
-                  {activeCase.askingPriceWan > 0
-                    ? `${((residualResult.affordableLandTotalWan / activeCase.askingPriceWan) * 100).toFixed(0)}%`
-                    : '—'}
+                  {activeCase && activeCase.askingPriceWan > 0
+                    ? `占本案開價 ${((residualResult.affordableLandTotalWan / activeCase.askingPriceWan) * 100).toFixed(0)}%`
+                    : `基地 ${residualInput.siteAreaPing} 坪試算`}
                 </div>
               </div>
               <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-3">
@@ -1020,7 +1038,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {legalItems.map((item) => {
-            const checked = activeCase.legalChecklist[item.key];
+            const checked = currentChecklist[item.key];
             const isDanger = item.isRiskFlag ? checked : item.highlightWarn;
             return (
               <label

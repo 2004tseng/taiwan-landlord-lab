@@ -413,7 +413,7 @@ export function analyze591Paste(rawText: string): Rental591Analysis {
     summarize('全部', listings),
   ];
 
-  // Exact Week 9 buckets (Sheet `HW5_591調查` rows 20-29)
+  // Standard monthly rent distribution buckets (TWD/month)
   const bucketDefs: Array<{ label: string; min: number; max: number }> = [
     { label: '0–4,999', min: 0, max: 5000 },
     { label: '5,000–7,499', min: 5000, max: 7500 },
