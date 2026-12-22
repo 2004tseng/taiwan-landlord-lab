@@ -1,0 +1,37 @@
+name: Monthly Taiwan Open Data Auto-Update
+
+on:
+  schedule:
+    # 每月 15 日台灣時間 03:00 (UTC 19:00 on 14th) 自動抓取內政部實價登錄與戶政資料
+    - cron: "0 19 14 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-taiwan-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Run Taiwan Real Estate & Demographic ETL
+        run: python scripts/build_taiwan_data.py --mode=ci
+
+      - name: Commit updated datasets if changed
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/
+          if git diff --staged --quiet; then
+            echo "No data changes detected."
+          else
+            git commit -m "chore(data): auto-update Taiwan open data ($(date +'%Y-%m-%d'))"
+            git push
+          fi
