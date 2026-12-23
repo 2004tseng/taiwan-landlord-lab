@@ -339,10 +339,10 @@ export const Layout: React.FC<LayoutProps> = ({
           </div>
           <div className="min-w-0">
             <h1 className="text-sm font-bold tracking-tight text-slate-100 truncate">
-              台灣包租公決策實驗室
+              包租公包租婆的小算盤
             </h1>
             <p className="text-[11px] text-slate-400 truncate">
-              都市經濟 × 全台368區隔套投報
+              全台 368 區隔套收租與都市經濟分析
             </p>
           </div>
         </div>
@@ -969,7 +969,7 @@ export const Layout: React.FC<LayoutProps> = ({
               <div>
                 <h2 className="text-base font-bold text-slate-100 flex items-center gap-2">
                   <BookOpen className="h-4 w-4 text-cyan-400" />
-                  資料來源、官方開放 API 與財務參數出處總表
+                  包租公包租婆的小算盤｜資料來源、官方開放 API 與財務參數出處總表
                 </h2>
                 <p className="text-xs text-slate-400 mt-0.5">
                   透明揭露本平台全台灣 368 區實價、戶政、財稅、普查、路網與各項臺灣法規參數之真實來源

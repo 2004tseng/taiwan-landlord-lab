@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Calculator,
   CheckCircle2,
+  Clock,
   Flame,
   Info,
   Layers,
@@ -349,7 +350,55 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
       )}
 
       {/* KPI STRIP FOR ACTIVE SCENARIO */}
-      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+      <section className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-7 gap-3">
+        {/* Standout Payback Period KPI Card */}
+        <div
+          className="col-span-2 md:col-span-1 rounded-xl border border-emerald-500/35 bg-gradient-to-br from-emerald-500/10 via-slate-900/90 to-slate-900/90 p-3.5"
+          title="計算公式：投入自有資金 ÷ 年度淨租金收益（扣除利息、稅金與代管費）＋ 裝潢招租期；另列寬限期後含本息攤還之實質現金流回收期"
+        >
+          <div className="text-[11px] text-emerald-300 font-semibold flex items-center gap-1">
+            <Clock className="h-3.5 w-3.5 shrink-0" />
+            <span>預估回本年限</span>
+          </div>
+          <div
+            className={`mt-1 font-extrabold font-mono tabular-nums ${
+              activeResult.paybackYearsSimple === null
+                ? 'text-base leading-tight text-rose-400 pt-1'
+                : activeResult.paybackYearsSimple <= 10
+                  ? 'text-2xl text-emerald-300'
+                  : activeResult.paybackYearsSimple <= 18
+                    ? 'text-2xl text-amber-300'
+                    : 'text-2xl text-rose-300'
+            }`}
+          >
+            {activeResult.paybackYearsSimple !== null
+              ? `${activeResult.paybackYearsSimple.toFixed(1)} 年`
+              : '無法僅靠收租回本'}
+          </div>
+          <div className="mt-1 text-[10px] text-slate-400 leading-snug">
+            {activeResult.paybackCalendarYear !== null ? (
+              <>
+                約 <span className="font-mono text-slate-200">{activeResult.paybackCalendarYear}</span> 年起淨賺
+              </>
+            ) : (
+              <span>純收租現金流為負</span>
+            )}
+            {' · '}
+            {activeResult.paybackYearsCashflow !== null ? (
+              <span>
+                含本息回本{' '}
+                <strong className="font-mono text-cyan-300">
+                  {activeResult.paybackYearsCashflow.toFixed(1)} 年
+                </strong>
+              </span>
+            ) : (
+              <span className="text-rose-300/90">
+                本息攤還吃掉現金流，需靠議價或出場增值回本
+              </span>
+            )}
+          </div>
+        </div>
+
         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3.5">
           <div className="text-[11px] text-slate-400">年化內部報酬率 (IRR)</div>
           <div className="mt-1 text-2xl font-extrabold font-mono tabular-nums text-emerald-300">
@@ -887,6 +936,54 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                 ))}
               </tr>
 
+              <tr className="bg-slate-800/35">
+                <td
+                  className="py-2 px-3 font-sans font-semibold text-slate-200"
+                  title="投入自有資金 ÷ 年度淨租金收益 ＋ 裝潢招租期（左：純收租回本 / 右：含寬限期後本息攤還實質回本）"
+                >
+                  <div>預估回本年限（純收租 / 含本息）</div>
+                  <div className="text-[10px] font-normal text-slate-500">
+                    自有資金 ÷ 年淨租金收益 ＋ 裝潢招租期
+                  </div>
+                </td>
+                {scenarioResults.map((r) => {
+                  const simpleColor =
+                    r.paybackYearsSimple === null
+                      ? 'text-rose-400'
+                      : r.paybackYearsSimple <= 10
+                        ? 'text-emerald-300'
+                        : r.paybackYearsSimple <= 18
+                          ? 'text-amber-300'
+                          : 'text-rose-400';
+                  const cfColor =
+                    r.paybackYearsCashflow === null
+                      ? 'text-rose-400'
+                      : r.paybackYearsCashflow <= 10
+                        ? 'text-emerald-300'
+                        : r.paybackYearsCashflow <= 18
+                          ? 'text-amber-300'
+                          : 'text-rose-400';
+                  return (
+                    <td
+                      key={r.id}
+                      className="py-2 px-3 text-right font-semibold border-l border-slate-800/50"
+                    >
+                      <span className={simpleColor}>
+                        {r.paybackYearsSimple !== null
+                          ? `${r.paybackYearsSimple.toFixed(1)} 年`
+                          : '無法回本'}
+                      </span>
+                      <span className="text-slate-600 mx-1">/</span>
+                      <span className={cfColor}>
+                        {r.paybackYearsCashflow !== null
+                          ? `${r.paybackYearsCashflow.toFixed(1)} 年`
+                          : '無法回本'}
+                      </span>
+                    </td>
+                  );
+                })}
+              </tr>
+
               <tr>
                 <td className="py-2 px-3 font-sans text-slate-400">
                   vs ETF 機會成本超額利潤
@@ -970,6 +1067,64 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
               {showScheduleTable ? '收合逐年明細表' : '展開逐年明細表'}
             </button>
           </div>
+
+          {/* Own-Capital Recovery Progress Bar during Planned Holding Period */}
+          {(() => {
+            const finalRow =
+              activeResult.yearlySchedule[activeResult.yearlySchedule.length - 1];
+            const cumRentCash = finalRow ? finalRow.cumulativeCashflowWan : 0;
+            const rawRecoveryPct =
+              activeResult.ownCapitalWan > 0
+                ? (cumRentCash / activeResult.ownCapitalWan) * 100
+                : 0;
+            const barPct = Math.max(0, Math.min(100, rawRecoveryPct));
+            return (
+              <div className="mb-4 rounded-xl border border-slate-800 bg-slate-950/65 px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="font-semibold text-slate-200 flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                    自有資金回本進度條（持有 {activeScenario.holdingYears} 年收租累計回收）
+                  </span>
+                  <span className="font-mono tabular-nums text-[11px]">
+                    累計實質現金流{' '}
+                    <strong
+                      className={
+                        cumRentCash >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                      }
+                    >
+                      {cumRentCash >= 0 ? '+' : ''}
+                      {fmtWan(cumRentCash, 1)} 萬
+                    </strong>{' '}
+                    / 自有資金 {fmtWan(activeResult.ownCapitalWan, 0)} 萬（
+                    <strong
+                      className={
+                        rawRecoveryPct >= 100
+                          ? 'text-emerald-300'
+                          : rawRecoveryPct > 0
+                            ? 'text-cyan-300'
+                            : 'text-rose-400'
+                      }
+                    >
+                      {rawRecoveryPct.toFixed(1)}%
+                    </strong>
+                    ）
+                  </span>
+                </div>
+                <div className="mt-2 h-2 w-full rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      rawRecoveryPct >= 100
+                        ? 'bg-emerald-400'
+                        : rawRecoveryPct > 0
+                          ? 'bg-gradient-to-r from-cyan-500 to-emerald-400'
+                          : 'bg-rose-500/60'
+                    }`}
+                    style={{ width: `${barPct}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">

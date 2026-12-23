@@ -350,6 +350,85 @@ export function evaluatePartitionScenario(
   const etfProfitWan = etfFinalValueWan - ownCapitalWan;
   const realEstateVsEtfDiffWan = totalProfitWan - etfProfitWan;
 
+  // =========================================================================
+  // Payback Period Analytics (預估回本年限：純收租回本 vs 含本息實質現金流回本)
+  // =========================================================================
+  const annualNetCashBeforePrincipal =
+    annualRentWan -
+    annualInterestWan -
+    effectivePropertyTaxWan -
+    annualMgmtFeeWan;
+
+  const paybackYearsSimple =
+    annualNetCashBeforePrincipal > 1e-9 && ownCapitalWan > 0
+      ? ownCapitalWan / annualNetCashBeforePrincipal + noRentPeriodYears
+      : null;
+
+  const paybackCalendarYear =
+    paybackYearsSimple !== null
+      ? Math.ceil(new Date().getFullYear() + paybackYearsSimple)
+      : null;
+
+  // Real cumulative cashflow payback simulation (Year 1..40, grace -> P&I -> paid-off)
+  // Note: upfrontOutflowWan is used as target because Year 1 net cashflow already absorbs the
+  // no-rent carry period's interest & taxes (matching -upfrontOutflow + sum(netCF) = 0).
+  const maxPaybackHorizon = Math.max(40, safeTermYears);
+  let paybackYearsCashflow: number | null = null;
+  if (upfrontOutflowWan <= 0) {
+    paybackYearsCashflow = 0;
+  } else {
+    let pbBalance = loanAmountWan;
+    let pbCumCash = 0;
+    for (let yr = 1; yr <= maxPaybackHorizon; yr++) {
+      const isGrace = yr <= safeGraceYears;
+      const yrSpatialFactor =
+        yr >= nYears
+          ? spatialFactor
+          : nYears > 1
+          ? 1 + (spatialUpsidePct / 100) * ((yr - 1) / (nYears - 1))
+          : spatialFactor;
+
+      const noRentOverlap = Math.max(
+        0,
+        Math.min(1, noRentPeriodYears - (yr - 1))
+      );
+      const rentedFraction = Math.max(0, 1 - noRentOverlap);
+      const yrRent = annualRentWan * rentedFraction * yrSpatialFactor;
+      const yrOpex = yrRent * managementFeeRate + effectivePropertyTaxWan;
+      const yrNoi = yrRent - yrOpex;
+
+      let yrMortgagePay = 0;
+      if (pbBalance > 1e-9) {
+        for (let m = 0; m < 12; m++) {
+          if (pbBalance <= 1e-9) break;
+          const mInt = pbBalance * monthlyRate;
+          const mPay = isGrace
+            ? mInt
+            : Math.min(pbBalance + mInt, monthlyPaymentPostGraceWan);
+          const mPrin = Math.max(0, mPay - mInt);
+          pbBalance = Math.max(0, pbBalance - mPrin);
+          yrMortgagePay += mPay;
+        }
+      }
+
+      const yrNetCf = yrNoi - yrMortgagePay;
+      const prevCum = pbCumCash;
+      pbCumCash += yrNetCf;
+
+      if (pbCumCash >= upfrontOutflowWan && yrNetCf > 1e-9) {
+        const fraction = Math.max(
+          0,
+          Math.min(1, (upfrontOutflowWan - prevCum) / yrNetCf)
+        );
+        paybackYearsCashflow = yr - 1 + fraction;
+        break;
+      }
+    }
+    if (paybackYearsCashflow !== null && paybackYearsCashflow > 40) {
+      paybackYearsCashflow = null;
+    }
+  }
+
   // Warnings
   const h1Warning = rooms >= 6;
   let centralBankWarning: string | null = null;
@@ -398,6 +477,9 @@ export function evaluatePartitionScenario(
     etfProfitWan,
     realEstateVsEtfDiffWan,
     appliedSpatialUpsidePct: spatialUpsidePct,
+    paybackYearsSimple,
+    paybackYearsCashflow,
+    paybackCalendarYear,
   };
 }
 

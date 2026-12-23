@@ -326,6 +326,12 @@ export interface PartitionScenarioResult {
   etfProfitWan: number;
   realEstateVsEtfDiffWan: number;
   appliedSpatialUpsidePct: number;
+  /** Pure rental net-income payback period (years): ownCapital / (rent - interest - tax - mgmt) + noRentPeriodYears */
+  paybackYearsSimple: number | null;
+  /** Real cumulative cashflow payback period (years, max 40yr), factoring in grace period & P&I amortization */
+  paybackYearsCashflow: number | null;
+  /** Estimated calendar year when pure rental payback breaks even */
+  paybackCalendarYear: number | null;
 }
 
 export interface IncomeCapBranchResult {
