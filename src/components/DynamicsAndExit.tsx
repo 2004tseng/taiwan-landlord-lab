@@ -425,7 +425,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <span className="text-slate-400">年 +</span>
                 <input
                   type="number"
-                  step={100}
+                  step={1}
                   min={0}
                   max={5000}
                   value={customShockUnits}
@@ -551,7 +551,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">基地地坪（坪）</label>
               <input
                 type="number"
-                step={1}
+                step="any"
                 value={residualInput.siteAreaPing}
                 onChange={(e) =>
                   setResidualInput((p) => ({ ...p, siteAreaPing: Number(e.target.value) }))
@@ -563,8 +563,8 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">法定容積率（%）</label>
               <input
                 type="number"
-                step={20}
-                value={Math.round(residualInput.baseFar * 100)}
+                step="any"
+                value={Number((residualInput.baseFar * 100).toFixed(2))}
                 onChange={(e) =>
                   setResidualInput((p) => ({ ...p, baseFar: Number(e.target.value) / 100 }))
                 }
@@ -575,8 +575,8 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">容積獎勵（%）</label>
               <input
                 type="number"
-                step={5}
-                value={Math.round(residualInput.farBonusRate * 100)}
+                step="any"
+                value={Number((residualInput.farBonusRate * 100).toFixed(2))}
                 onChange={(e) =>
                   setResidualInput((p) => ({
                     ...p,
@@ -590,7 +590,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">銷坪係數</label>
               <input
                 type="number"
-                step={0.05}
+                step="any"
                 value={residualInput.salesPingFactor}
                 onChange={(e) =>
                   setResidualInput((p) => ({
@@ -605,7 +605,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">新案預期售價（萬/坪）</label>
               <input
                 type="number"
-                step={1}
+                step="any"
                 value={residualInput.expectedPricePerPingWan}
                 onChange={(e) =>
                   setResidualInput((p) => ({
@@ -620,7 +620,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">直接營造單價（萬/坪）</label>
               <input
                 type="number"
-                step={1}
+                step="any"
                 value={residualInput.constructionCostPerPingWan}
                 onChange={(e) =>
                   setResidualInput((p) => ({
@@ -635,8 +635,8 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">管銷稅費率（%）</label>
               <input
                 type="number"
-                step={1}
-                value={Math.round(residualInput.overheadRate * 100)}
+                step="any"
+                value={Number((residualInput.overheadRate * 100).toFixed(2))}
                 onChange={(e) =>
                   setResidualInput((p) => ({
                     ...p,
@@ -650,8 +650,8 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
               <label className="text-slate-400 block mb-1">建商利潤率（%）</label>
               <input
                 type="number"
-                step={1}
-                value={Math.round(residualInput.developerProfitRate * 100)}
+                step="any"
+                value={Number((residualInput.developerProfitRate * 100).toFixed(2))}
                 onChange={(e) =>
                   setResidualInput((p) => ({
                     ...p,
@@ -776,7 +776,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <label className="text-slate-400 block mb-1">整合基地(坪)</label>
                 <input
                   type="number"
-                  step={20}
+                  step="any"
                   value={renewalInput.siteAreaPing}
                   onChange={(e) =>
                     setRenewalInput((p) => ({ ...p, siteAreaPing: Number(e.target.value) }))
@@ -788,8 +788,8 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <label className="text-slate-400 block mb-1">法定容積(%)</label>
                 <input
                   type="number"
-                  step={20}
-                  value={Math.round(renewalInput.baseFar * 100)}
+                  step="any"
+                  value={Number((renewalInput.baseFar * 100).toFixed(2))}
                   onChange={(e) =>
                     setRenewalInput((p) => ({ ...p, baseFar: Number(e.target.value) / 100 }))
                   }
@@ -800,8 +800,8 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <label className="text-slate-400 block mb-1">容積獎勵(%)</label>
                 <input
                   type="number"
-                  step={5}
-                  value={Math.round(renewalInput.farBonusRate * 100)}
+                  step="any"
+                  value={Number((renewalInput.farBonusRate * 100).toFixed(2))}
                   onChange={(e) =>
                     setRenewalInput((p) => ({
                       ...p,
@@ -815,7 +815,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <label className="text-slate-400 block mb-1">更新單價(萬/坪)</label>
                 <input
                   type="number"
-                  step={2}
+                  step="any"
                   value={renewalInput.newPricePerPingWan}
                   onChange={(e) =>
                     setRenewalInput((p) => ({
@@ -830,7 +830,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <label className="text-slate-400 block mb-1">營造造價(萬/坪)</label>
                 <input
                   type="number"
-                  step={1}
+                  step="any"
                   value={renewalInput.constructionCostPerPingWan}
                   onChange={(e) =>
                     setRenewalInput((p) => ({
@@ -846,6 +846,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                 <div className="flex gap-1">
                   <input
                     type="number"
+                    step={1}
                     value={renewalInput.existingUnits}
                     onChange={(e) =>
                       setRenewalInput((p) => ({
@@ -857,6 +858,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                   />
                   <input
                     type="number"
+                    step="any"
                     value={renewalInput.existingPingPerUnit}
                     onChange={(e) =>
                       setRenewalInput((p) => ({
@@ -934,7 +936,7 @@ export const DynamicsAndExit: React.FC<DynamicsAndExitProps> = ({
                       <td className="py-1.5 text-right">
                         <input
                           type="number"
-                          step={100}
+                          step="any"
                           value={a.selectedValueWan}
                           onChange={(e) =>
                             setOwners((prev) =>

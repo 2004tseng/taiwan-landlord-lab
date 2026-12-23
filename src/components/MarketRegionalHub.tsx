@@ -627,7 +627,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
               </label>
               <input
                 type="number"
-                step={200}
+                step={1}
                 min={100}
                 max={30000}
                 value={newParkJobs}
@@ -1192,7 +1192,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
                     <td className="py-1.5 text-right">
                       <input
                         type="number"
-                        step={0.5}
+                        step="any"
                         min={0.5}
                         max={20}
                         value={it.completionYears}
@@ -1207,7 +1207,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
                     <td className="py-1.5 text-right">
                       <input
                         type="number"
-                        step={5}
+                        step="any"
                         min={5}
                         max={100}
                         value={it.probability}
@@ -1249,6 +1249,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
             />
             <input
               type="number"
+              step="any"
               value={newInfraYears}
               onChange={(e) => setNewInfraYears(Number(e.target.value))}
               className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-200"
@@ -1256,6 +1257,7 @@ export const MarketRegionalHub: React.FC<MarketRegionalHubProps> = ({
             />
             <input
               type="number"
+              step="any"
               value={newInfraProb}
               onChange={(e) => setNewInfraProb(Number(e.target.value))}
               className="w-16 rounded-lg border border-slate-700 bg-slate-950 px-2 py-1.5 text-xs font-mono text-slate-200"

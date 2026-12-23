@@ -837,7 +837,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   <input
                     type="number"
                     min={100}
-                    step={10}
+                    step="any"
                     value={formPrice}
                     onChange={(e) => setFormPrice(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-emerald-500 focus:outline-none"
@@ -850,7 +850,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   <input
                     type="number"
                     min={5}
-                    step={0.5}
+                    step="any"
                     value={formPing}
                     onChange={(e) => setFormPing(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-emerald-500 focus:outline-none"
@@ -863,7 +863,7 @@ export const Layout: React.FC<LayoutProps> = ({
                   <input
                     type="number"
                     min={0}
-                    step={0.5}
+                    step="any"
                     value={formLandPing}
                     onChange={(e) => setFormLandPing(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-emerald-500 focus:outline-none"
@@ -880,6 +880,7 @@ export const Layout: React.FC<LayoutProps> = ({
                     type="number"
                     min={0}
                     max={80}
+                    step="any"
                     value={formAge}
                     onChange={(e) => setFormAge(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-emerald-500 focus:outline-none"
@@ -928,8 +929,8 @@ export const Layout: React.FC<LayoutProps> = ({
                   </label>
                   <input
                     type="number"
-                    min={2000}
-                    step={500}
+                    min={1000}
+                    step="any"
                     value={formRent}
                     onChange={(e) => setFormRent(Number(e.target.value))}
                     className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm font-mono text-slate-100 focus:border-emerald-500 focus:outline-none"

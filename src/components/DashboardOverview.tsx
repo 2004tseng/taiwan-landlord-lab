@@ -218,7 +218,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <input
                   type="number"
                   min={100}
-                  step={10}
+                  step="any"
                   value={quickPriceInput}
                   onChange={(e) => setQuickPriceInput(e.target.value)}
                   placeholder="選填開價(萬)"
@@ -229,7 +229,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <input
                   type="number"
                   min={8}
-                  step={1}
+                  step="any"
                   value={quickPingInput}
                   onChange={(e) => setQuickPingInput(e.target.value)}
                   placeholder="選填坪數(坪)"
@@ -461,7 +461,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <input
                 type="number"
                 min={100}
-                step={10}
+                step="any"
                 value={quickPriceInput}
                 onChange={(e) => setQuickPriceInput(e.target.value)}
                 placeholder="選填開價(萬)"
@@ -472,7 +472,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
               <input
                 type="number"
                 min={8}
-                step={1}
+                step="any"
                 value={quickPingInput}
                 onChange={(e) => setQuickPingInput(e.target.value)}
                 placeholder="選填坪數(坪)"
@@ -524,7 +524,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <input
                   type="number"
                   min={100}
-                  step={10}
+                  step="any"
                   value={inlinePrice}
                   onChange={(e) => {
                     const v = Number(e.target.value);
@@ -540,7 +540,7 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
                 <input
                   type="number"
                   min={8}
-                  step={0.5}
+                  step="any"
                   value={inlinePing}
                   onChange={(e) => {
                     const v = Number(e.target.value);

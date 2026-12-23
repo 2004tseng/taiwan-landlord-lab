@@ -566,7 +566,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <td key={sc.id} className="py-1.5 px-3 text-right border-l border-slate-800/50">
                     <input
                       type="number"
-                      step={10}
+                      step="any"
                       value={sc.purchasePriceWan}
                       onChange={(e) =>
                         updateScenarioField(idx, 'purchasePriceWan', Number(e.target.value))
@@ -583,10 +583,10 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <td key={sc.id} className="py-1.5 px-3 text-right border-l border-slate-800/50">
                     <input
                       type="number"
-                      step={5}
+                      step="any"
                       min={0}
                       max={85}
-                      value={Math.round(sc.ltv * 100)}
+                      value={Number((sc.ltv * 100).toFixed(2))}
                       onChange={(e) =>
                         updateScenarioField(idx, 'ltv', Number(e.target.value) / 100)
                       }
@@ -631,10 +631,10 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <td key={sc.id} className="py-1.5 px-3 text-right border-l border-slate-800/50">
                     <input
                       type="number"
-                      step={0.05}
+                      step="any"
                       min={1}
                       max={8}
-                      value={Number((sc.interestRate * 100).toFixed(2))}
+                      value={Number((sc.interestRate * 100).toFixed(3))}
                       onChange={(e) =>
                         updateScenarioField(idx, 'interestRate', Number(e.target.value) / 100)
                       }
@@ -702,7 +702,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <td key={sc.id} className="py-1.5 px-3 text-right border-l border-slate-800/50">
                     <input
                       type="number"
-                      step={5}
+                      step="any"
                       min={0}
                       value={sc.renoCostPerRoomWan}
                       onChange={(e) =>
@@ -720,9 +720,9 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <td key={sc.id} className="py-1.5 px-3 text-right border-l border-slate-800/50">
                     <input
                       type="number"
-                      step={0.05}
+                      step="any"
                       min={0.2}
-                      value={Number(sc.rentPerRoomWan.toFixed(2))}
+                      value={Number(sc.rentPerRoomWan.toFixed(4))}
                       onChange={(e) =>
                         updateScenarioField(idx, 'rentPerRoomWan', Number(e.target.value))
                       }
@@ -742,10 +742,10 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                     <div className="inline-flex items-center gap-1">
                       <input
                         type="number"
-                        step={1}
+                        step="any"
                         min={0}
                         max={25}
-                        value={Math.round(sc.managementFeeRate * 100)}
+                        value={Number((sc.managementFeeRate * 100).toFixed(2))}
                         onChange={(e) =>
                           updateScenarioField(
                             idx,
@@ -758,10 +758,10 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                       <span className="text-slate-500">/</span>
                       <input
                         type="number"
-                        step={1}
+                        step="any"
                         min={0}
                         max={50}
-                        value={Math.round(sc.operatingVacancyRate * 100)}
+                        value={Number((sc.operatingVacancyRate * 100).toFixed(2))}
                         onChange={(e) =>
                           updateScenarioField(
                             idx,
@@ -796,7 +796,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                       <span className="text-slate-500">/</span>
                       <input
                         type="number"
-                        step={0.25}
+                        step="any"
                         min={2}
                         max={15}
                         value={Number((sc.exitBuyerYield * 100).toFixed(2))}
@@ -1232,10 +1232,10 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
               <span>ETF 年化</span>
               <input
                 type="number"
-                step={0.5}
+                step="any"
                 min={1}
                 max={15}
-                value={Number((activeScenario.etfBenchmarkRate * 100).toFixed(1))}
+                value={Number((activeScenario.etfBenchmarkRate * 100).toFixed(2))}
                 onChange={(e) =>
                   updateScenarioField(
                     safeActiveIdx,
@@ -1355,7 +1355,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">區域同類整層月租(元)</label>
                   <input
                     type="number"
-                    step={1000}
+                    step="any"
                     value={activeCase.incomeCap.areaWholeRentMonthly}
                     onChange={(e) =>
                       updateIncomeCapField('areaWholeRentMonthly', Number(e.target.value))
@@ -1367,7 +1367,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">區域可比成交價(萬)</label>
                   <input
                     type="number"
-                    step={50}
+                    step="any"
                     value={activeCase.incomeCap.areaComparablePriceWan}
                     onChange={(e) =>
                       updateIncomeCapField('areaComparablePriceWan', Number(e.target.value))
@@ -1441,8 +1441,8 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">賣方開價（萬）</label>
                   <input
                     type="number"
-                    step={10}
-                    value={Math.round(activeCase.incomeCap.askingPrice / 10000)}
+                    step="any"
+                    value={Number((activeCase.incomeCap.askingPrice / 10000).toFixed(2))}
                     onChange={(e) =>
                       updateIncomeCapField('askingPrice', Number(e.target.value) * 10000)
                     }
@@ -1453,7 +1453,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">整層月租（元）</label>
                   <input
                     type="number"
-                    step={1000}
+                    step="any"
                     value={activeCase.incomeCap.wholeRentMonthly}
                     onChange={(e) =>
                       updateIncomeCapField('wholeRentMonthly', Number(e.target.value))
@@ -1478,7 +1478,7 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">單間月租（元）</label>
                   <input
                     type="number"
-                    step={500}
+                    step="any"
                     value={activeCase.incomeCap.partRentMonthly}
                     onChange={(e) =>
                       updateIncomeCapField('partRentMonthly', Number(e.target.value))
@@ -1490,8 +1490,8 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">單間裝潢費（萬）</label>
                   <input
                     type="number"
-                    step={5}
-                    value={Math.round(activeCase.incomeCap.partRenoPerRoom / 10000)}
+                    step="any"
+                    value={Number((activeCase.incomeCap.partRenoPerRoom / 10000).toFixed(2))}
                     onChange={(e) =>
                       updateIncomeCapField('partRenoPerRoom', Number(e.target.value) * 10000)
                     }
@@ -1502,10 +1502,10 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   <label className="text-slate-400 block mb-1">隔套空置率（%）</label>
                   <input
                     type="number"
-                    step={1}
+                    step="any"
                     min={0}
                     max={40}
-                    value={Math.round(activeCase.incomeCap.partVacancyRate * 100)}
+                    value={Number((activeCase.incomeCap.partVacancyRate * 100).toFixed(2))}
                     onChange={(e) =>
                       updateIncomeCapField('partVacancyRate', Number(e.target.value) / 100)
                     }
