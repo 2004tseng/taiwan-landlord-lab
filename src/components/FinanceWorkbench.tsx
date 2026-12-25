@@ -160,14 +160,27 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
 
   const handleApplyTownshipToIncomeCap = () => {
     if (!activeCase || !activeTownship) return;
+    const refPing = Math.max(20, activeCase.totalPing);
     const estCompPrice = Math.max(
       200,
-      Math.round(activeTownship.saleUnitPriceMedian * Math.max(20, activeCase.totalPing))
+      Math.round(activeTownship.saleUnitPriceMedian * refPing)
     );
-    const wholeRent =
-      activeTownship.rentWholeMedian > 0
+    // Keep numerator (whole-building rent) and denominator (comparable price) on the SAME ping scale
+    // so large houses (e.g. 60-ping 透天) do not divide a 25-ping apartment median rent by a 60-ping price!
+    const safeGrossYield =
+      activeTownship.grossYield > 0.01 && activeTownship.grossYield < 0.12
+        ? activeTownship.grossYield
+        : 0.027;
+    const scaledWholeRent =
+      Math.round(((estCompPrice * 10000 * safeGrossYield) / 12) / 500) * 500;
+    const wholeRent = Math.max(
+      10000,
+      scaledWholeRent > 0
+        ? scaledWholeRent
+        : activeTownship.rentWholeMedian > 0
         ? Math.round(activeTownship.rentWholeMedian)
-        : Math.round(activeTownship.rentMonthlyMedian * 1.4);
+        : Math.round(activeTownship.rentMonthlyMedian * 1.4)
+    );
     const studioRent =
       activeTownship.rentStudioMedian > 0
         ? Math.round(activeTownship.rentStudioMedian)

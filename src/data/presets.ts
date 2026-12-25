@@ -517,10 +517,10 @@ export function createBlankPropertyCase(
     activeScenarioIndex: 0,
     incomeCap: {
       areaWholeRentMonthly: wholeRent,
-      areaComparablePriceWan: Math.max(
-        250,
-        Math.round(township.saleUnitPriceMedian * 28)
-      ),
+      areaComparablePriceWan:
+        township.grossYield > 0.01 && township.grossYield < 0.12
+          ? Math.max(250, Math.round((wholeRent * 12) / township.grossYield / 10000))
+          : Math.max(250, Math.round(township.saleUnitPriceMedian * 28)),
       areaExpenseRate: 0.15,
       partitionRiskSpread: 0.015,
       wholeRooms: 1,
