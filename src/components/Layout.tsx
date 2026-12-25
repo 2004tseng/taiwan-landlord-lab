@@ -657,6 +657,27 @@ export const Layout: React.FC<LayoutProps> = ({
         <main className="flex-1 p-4 sm:p-6 max-w-[1600px] w-full mx-auto">
           {children}
         </main>
+
+        {/* Global Academic Attribution & Open-Data Footer */}
+        <footer className="border-t border-slate-800/80 bg-slate-950/80 px-4 sm:px-6 py-3.5 text-[11px] text-slate-400">
+          <div className="max-w-[1600px] mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
+            <p className="leading-relaxed">
+              <strong className="text-slate-300">包租公包租婆的小算盤</strong>｜本平台計量模型與財務分析架構係基於
+              <span className="text-cyan-300/90 font-medium">
+                國立彰化師範大學 115-1《都市與區域經濟學》課程教學資料
+              </span>
+              （收益還原、特徵價格 OLS、存量－流量、ARSW 2015 / IGC.CSM 量化空間均衡）延伸發展，並串接全臺 368 區最新官方公開統計與 OSRM 真實路網。
+            </p>
+            <button
+              type="button"
+              onClick={() => setSourcesModalOpen(true)}
+              className="shrink-0 inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 font-medium transition"
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>完整出處與致謝</span>
+            </button>
+          </div>
+        </footer>
       </div>
 
       {/* Add Property Modal */}
@@ -987,6 +1008,17 @@ export const Layout: React.FC<LayoutProps> = ({
             </div>
 
             <div className="p-6 overflow-y-auto space-y-6 text-xs">
+              {/* Academic Attribution Banner */}
+              <div className="rounded-xl border border-cyan-500/35 bg-cyan-500/10 p-4 space-y-1.5">
+                <div className="text-sm font-bold text-cyan-200 flex items-center gap-1.5">
+                  <BookOpen className="h-4 w-4 text-cyan-400" />
+                  平台起源與課程教學延伸說明
+                </div>
+                <p className="text-[11px] text-slate-200 leading-relaxed">
+                  本網站係基於<strong>國立彰化師範大學 115-1 學期《都市與區域經濟學》課程教材</strong>（包含不動產財務現金流試算架構、收益還原法、特徵價格迴歸 OLS、存量－流量動態模型，以及授課教師改寫之 <code className="px-1 py-0.5 rounded bg-slate-900 text-cyan-300">IGC.CSM Colab 教學版</code> 量化空間均衡引擎）延伸發展而成；在保留嚴謹學術模型基礎上，進一步整合內政部、財政部、主計總處與 OpenStreetMap/OSRM 全臺 368 鄉鎮市區最新公開資料，提供免安裝、即時互動之實務決策工具。
+                </p>
+              </div>
+
               {/* Section 1: Official Open Data Provenance */}
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3">

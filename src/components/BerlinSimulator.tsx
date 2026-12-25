@@ -1231,28 +1231,47 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
       </div>
 
       {/* ====================================================================
-          DIVERGENCE / +ETA WARNING BANNER
+          DIVERGENCE / +ETA STATUS BANNER
          ==================================================================== */}
       {(params.etaSign === 1 || simulation?.comparison.warning) && (
         <div
-          className={`flex items-start gap-2.5 rounded-xl border px-4 py-3 text-xs ${
-            simulation?.comparison.diverged
+          className={`flex items-start justify-between gap-3 rounded-xl border px-4 py-3 text-xs ${
+            simulation?.comparison.diverged || !simulation?.comparison.converged
               ? 'border-rose-500/50 bg-rose-500/15 text-rose-200'
-              : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+              : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
           }`}
         >
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-400" />
-          <div className="space-y-0.5">
-            <div className="font-semibold">
-              {simulation?.comparison.diverged
-                ? '數值求解發散／多重均衡警示（ARSW 2015）'
-                : '正向居住聚集力（+η）提醒'}
+          <div className="flex items-start gap-2.5">
+            {simulation?.comparison.diverged || !simulation?.comparison.converged ? (
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-rose-400" />
+            ) : (
+              <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5 text-emerald-400" />
+            )}
+            <div className="space-y-0.5">
+              <div className="font-semibold">
+                {simulation?.comparison.diverged || !simulation?.comparison.converged
+                  ? '數值求解發散／多重均衡警示（ARSW 2015 p.2145）'
+                  : `溫和正向居住聚集模式（+η = ${params.eta.toFixed(3)}，已穩定收斂）`}
+              </div>
+              <p className="opacity-90 leading-relaxed">
+                {simulation?.comparison.warning ??
+                  '目前呈現「階段一：初期人口聚集」樣態（正向生活機能聚集大於擁擠成本）；可與預設 -η 擁擠力（「階段二：飽和後商業擠出與郊區化」）對照觀察都市先聚後散生命週期。'}
+              </p>
             </div>
-            <p className="opacity-90 leading-relaxed">
-              {simulation?.comparison.warning ??
-                '目前已切換為論文原文 +η 居住聚集力（B = b·Ω^(+η)）；當外部性強度高於擁擠折價時，空間均衡可能出現高度集中或多重均衡不收斂現象，實務政策模擬建議優先對照 -η 擁擠力基準。'}
-            </p>
           </div>
+          {(simulation?.comparison.diverged || !simulation?.comparison.converged) &&
+            params.etaSign === 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setParams((prev) => ({ ...prev, etaSign: 1, eta: 0.03 }));
+                  setActivePreset('CUSTOM');
+                }}
+                className="shrink-0 rounded-lg border border-emerald-400/50 bg-emerald-500/20 px-2.5 py-1.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/30 transition"
+              >
+                改用溫和聚集 (+η=0.03)
+              </button>
+            )}
         </div>
       )}
 
@@ -1299,34 +1318,56 @@ export const BerlinSimulator: React.FC<BerlinSimulatorProps> = ({
               ))}
             </div>
 
-            {/* Residential Externality Sign Toggle (-η vs +η) */}
+            {/* Residential Externality Sign Toggle (-η vs mild +η vs ARSW +η) */}
             <div className="rounded-lg border border-slate-800 bg-slate-950 p-2 space-y-1.5">
               <div className="flex items-center justify-between text-[11px] text-slate-400">
-                <span>居住外部性符號（B = b · Ω^(±η)）</span>
+                <span>居住外部性模式（B = b · Ω^(±η)）</span>
                 <span className="font-mono text-cyan-300">
-                  目前：{params.etaSign === -1 ? '-η 擁擠力' : '+η 聚集力'}
+                  目前：{params.etaSign === -1 ? `-η=${params.eta.toFixed(3)} 擁擠外移` : `+η=${params.eta.toFixed(3)} 正向聚集`}
                 </span>
               </div>
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-3 gap-1.5">
                 <button
-                  onClick={() => updateParam('etaSign', -1)}
-                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                  onClick={() => {
+                    setParams((prev) => ({ ...prev, etaSign: -1, eta: 0.1548 }));
+                    setActivePreset('CUSTOM');
+                  }}
+                  title="IGC.CSM 標準擁擠力：模擬飽和成熟後之商業擠出與居住郊區化（唯一穩定解）"
+                  className={`rounded-md border px-2 py-1 text-[10px] font-medium transition ${
                     params.etaSign === -1
+                      ? 'border-rose-500/50 bg-rose-500/20 text-rose-200'
+                      : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  -η 擁擠外移（預設）
+                </button>
+                <button
+                  onClick={() => {
+                    setParams((prev) => ({ ...prev, etaSign: 1, eta: 0.03 }));
+                    setActivePreset('CUSTOM');
+                  }}
+                  title="溫和正向聚集（+η=0.03，滿足 ε·η < 1 穩定條件）：模擬軌道通車初期人口先聚集樣態"
+                  className={`rounded-md border px-2 py-1 text-[10px] font-medium transition ${
+                    params.etaSign === 1 && params.eta <= 0.06
                       ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-200'
                       : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  -η 擁擠力（標準預設）
+                  +η 溫和聚集 (0.03)
                 </button>
                 <button
-                  onClick={() => updateParam('etaSign', 1)}
-                  className={`rounded-md border px-2 py-1 text-[11px] font-medium transition ${
-                    params.etaSign === 1
+                  onClick={() => {
+                    setParams((prev) => ({ ...prev, etaSign: 1, eta: 0.1548 }));
+                    setActivePreset('CUSTOM');
+                  }}
+                  title="ARSW 原文強聚集參數（+η=0.155）：鄉鎮尺度下 ε·η > 1，展示論文 p.2145 多重均衡極端集中現象"
+                  className={`rounded-md border px-2 py-1 text-[10px] font-medium transition ${
+                    params.etaSign === 1 && params.eta > 0.06
                       ? 'border-amber-500/50 bg-amber-500/20 text-amber-200'
                       : 'border-slate-800 bg-slate-900 text-slate-400 hover:text-slate-200'
                   }`}
                 >
-                  +η 聚集力（ARSW 論文原版）
+                  +η 論文原值 (0.155)
                 </button>
               </div>
             </div>

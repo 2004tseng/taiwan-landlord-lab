@@ -19,9 +19,12 @@ import {
   AreaChart,
   Bar,
   CartesianGrid,
+  Cell,
   ComposedChart,
   Legend,
   Line,
+  Pie,
+  PieChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -1040,10 +1043,146 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
             <span>• <strong className="text-slate-300">房地合一稅 2.0</strong>：財政部《所得稅法》第14條之4（≤2年45%、2–5年35%、5–10年20%、&gt;10年15%）</span>
             <span>• <strong className="text-slate-300">房屋稅 2.0</strong>：財政部《房屋稅條例》修正案（2024/7施行：申報達標1.5% / 非自住2.6%–4.8%）</span>
             <span>• <strong className="text-slate-300">裝修審查與 H-1 類組</strong>：內政部 96 年令（增設2間以上衛浴）與 107 年函釋（≥6間屬 H-1 供公眾使用）</span>
-            <span>• <strong className="text-slate-300">裝潢 35 萬/間、代租管 10%</strong>：臺灣實務隔套行情預設基準（可依實際報價修改）</span>
+            <span>• <strong className="text-slate-300">裝潢 35 萬/間、代租管 0%–10%</strong>：臺灣實務隔套行情預設基準（屋主自租自管可設代管 0%，委託包租代管約 10%）</span>
           </div>
         </div>
       </section>
+
+      {/* RENOVATION & H-1 COMPLIANCE BUDGET BREAKDOWN (DONUT + PROGRESS BARS) */}
+      {(() => {
+        const hardRenoTotal = Math.max(0, activeScenario.rooms * activeScenario.renoCostPerRoomWan);
+        const reviewTotal = Math.max(0, activeScenario.renoReviewFeeWan);
+        const totalReno = Math.max(1, hardRenoTotal + reviewTotal);
+        // Proportions based on itemized Taiwan partition renovation benchmarks (PRO360 / 100室內設計 / IKEA / 建築師公會)
+        const baseEngWan = Number((hardRenoTotal * (115 / 280)).toFixed(1));
+        const finishEngWan = Number((hardRenoTotal * (110 / 280)).toFixed(1));
+        const softEquipWan = Number((hardRenoTotal - baseEngWan - finishEngWan).toFixed(1));
+        const renoBreakdown = [
+          {
+            name: '基礎工程',
+            detail: '拆除清運、全棟水電重拉、衛浴防水',
+            value: baseEngWan,
+            pct: (baseEngWan / totalReno) * 100,
+            color: '#38bdf8',
+          },
+          {
+            name: '裝修工程',
+            detail: '耐燃一級防火輕隔間、磁磚衛浴、超耐磨地板',
+            value: finishEngWan,
+            pct: (finishEngWan / totalReno) * 100,
+            color: '#10b981',
+          },
+          {
+            name: '軟裝家電',
+            detail: '一級變頻冷氣、床衣桌椅、電熱水器、冰洗機',
+            value: softEquipWan,
+            pct: (softEquipWan / totalReno) * 100,
+            color: '#a78bfa',
+          },
+          {
+            name: '室裝與 H-1 審查',
+            detail: '公會審查規費、建築師簽證、H-1 消防與首次公安申報',
+            value: Number(reviewTotal.toFixed(1)),
+            pct: (reviewTotal / totalReno) * 100,
+            color: '#f59e0b',
+          },
+        ];
+
+        return (
+          <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-100 flex items-center gap-2">
+                  <Layers className="h-4 w-4 text-cyan-400" />
+                  裝潢與法規審查預算結構拆解（{activeScenario.name} · 總計 {totalReno.toFixed(1)} 萬）
+                </h3>
+                <p className="text-xs text-slate-400 mt-0.5">
+                  隨上方「間數 × 單間裝潢費 ＋ 室裝審查費」即時連動；分項占比參考 PRO360、100 室內設計、IKEA／特力屋與地方建築師公會公開行情
+                </p>
+              </div>
+              <span className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-mono text-cyan-300">
+                平均 {(totalReno / Math.max(1, activeScenario.rooms)).toFixed(1)} 萬 / 間
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+              <div className="lg:col-span-4 h-56 relative">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={renoBreakdown}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={56}
+                      outerRadius={86}
+                      paddingAngle={3}
+                      stroke="#0f172a"
+                      strokeWidth={2}
+                    >
+                      {renoBreakdown.map((entry) => (
+                        <Cell key={entry.name} fill={entry.color} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#0f172a',
+                        borderColor: '#334155',
+                        borderRadius: '0.75rem',
+                        fontSize: '12px',
+                        color: '#f8fafc',
+                      }}
+                      formatter={(val: number, name: string) => [
+                        `${val.toFixed(1)} 萬 (${((val / totalReno) * 100).toFixed(1)}%)`,
+                        name,
+                      ]}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <span className="text-[10px] text-slate-400">總預算</span>
+                  <span className="text-xl font-extrabold font-mono text-slate-50">
+                    {totalReno.toFixed(0)} <span className="text-xs font-normal text-slate-400">萬</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="lg:col-span-8 space-y-3">
+                {renoBreakdown.map((item) => (
+                  <div key={item.name} className="space-y-1">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          style={{ backgroundColor: item.color }}
+                        />
+                        <span className="font-bold text-slate-100 shrink-0">{item.name}</span>
+                        <span className="text-slate-400 truncate text-[11px]">{item.detail}</span>
+                      </div>
+                      <span className="font-mono font-bold text-slate-100 shrink-0">
+                        {item.value.toFixed(1)} 萬
+                        <span className="text-slate-400 font-normal ml-1.5">
+                          ({item.pct.toFixed(1)}%)
+                        </span>
+                      </span>
+                    </div>
+                    <div className="h-2.5 w-full rounded-full bg-slate-800/90 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all duration-300"
+                        style={{
+                          width: `${Math.min(100, Math.max(2, item.pct))}%`,
+                          backgroundColor: item.color,
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        );
+      })()}
 
       {/* ANNUAL CASHFLOW CHART + ETF OPPORTUNITY COST */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
