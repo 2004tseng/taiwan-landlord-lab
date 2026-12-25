@@ -492,9 +492,16 @@ export function evaluateIncomeCap(input: IncomeCapInput): IncomeCapResult {
       ? (input.areaWholeRentMonthly * 12) / (input.areaComparablePriceWan * 10000)
       : 0.03;
 
-  // Matches Excel: =ROUND(B7*(1-B8), 3)
-  const marketCapRate =
+  // Matches Excel: =ROUND(B7*(1-B8), 3), unless user explicitly overrides marketCapRate
+  const autoMarketCapRate =
     Math.round(marketGrossYield * (1 - input.areaExpenseRate) * 1000) / 1000;
+  const marketCapRate =
+    input.manualMarketCapRate !== undefined &&
+    input.manualMarketCapRate !== null &&
+    Number.isFinite(input.manualMarketCapRate) &&
+    input.manualMarketCapRate > 0
+      ? input.manualMarketCapRate
+      : autoMarketCapRate;
   const partitionCapRate = marketCapRate + input.partitionRiskSpread;
 
   const evalBranch = (

@@ -184,6 +184,8 @@ export interface IncomeCapInput {
   areaComparablePriceWan: number;
   areaExpenseRate: number;
   partitionRiskSpread: number;
+  /** Optional direct override for market Cap Rate (e.g. 0.024 for 2.4%). Null/undefined = auto-derive from comparable rent/price. */
+  manualMarketCapRate?: number | null;
   wholeRooms: number;
   wholeRentMonthly: number;
   wholeVacancyRate: number;

@@ -1584,6 +1584,53 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Direct manual Cap Rate override */}
+              <div className="pt-2.5 border-t border-slate-800/80 space-y-1.5 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="text-slate-400">
+                    直接指定整層 Cap Rate（%）
+                  </label>
+                  {activeCase.incomeCap.manualMarketCapRate != null && (
+                    <button
+                      type="button"
+                      onClick={() => updateIncomeCapField('manualMarketCapRate', null)}
+                      className="text-[10px] text-cyan-400 hover:text-cyan-300 underline"
+                    >
+                      還原自動反推
+                    </button>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    step="any"
+                    min={0.5}
+                    max={15}
+                    placeholder={`自動：${(incomeCapResult.marketCapRate * 100).toFixed(2)}%`}
+                    value={
+                      activeCase.incomeCap.manualMarketCapRate != null
+                        ? Number((activeCase.incomeCap.manualMarketCapRate * 100).toFixed(3))
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (raw === '') {
+                        updateIncomeCapField('manualMarketCapRate', null);
+                      } else {
+                        const num = Number(raw);
+                        if (Number.isFinite(num) && num > 0) {
+                          updateIncomeCapField('manualMarketCapRate', num / 100);
+                        }
+                      }
+                    }}
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-cyan-300 placeholder:text-slate-500"
+                  />
+                  <span className="text-[10px] text-slate-400 shrink-0 font-mono">
+                    ＋貼水 ＝ {fmtPct(incomeCapResult.partitionCapRate, 2)}
+                  </span>
+                </div>
+              </div>
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-3 text-xs">
@@ -1660,6 +1707,46 @@ export const FinanceWorkbench: React.FC<FinanceWorkbenchProps> = ({
                     value={Number((activeCase.incomeCap.partVacancyRate * 100).toFixed(2))}
                     onChange={(e) =>
                       updateIncomeCapField('partVacancyRate', Number(e.target.value) / 100)
+                    }
+                    className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-slate-100"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-slate-400">隔套代管費率（%）</label>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => updateIncomeCapField('partMgmtRate', 0)}
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium border transition ${
+                          activeCase.incomeCap.partMgmtRate === 0
+                            ? 'border-emerald-500/50 bg-emerald-500/20 text-emerald-300'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        自租自管 0%
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => updateIncomeCapField('partMgmtRate', 0.1)}
+                        className={`rounded px-1.5 py-0.5 text-[10px] font-medium border transition ${
+                          Math.abs(activeCase.incomeCap.partMgmtRate - 0.1) < 0.001
+                            ? 'border-amber-500/50 bg-amber-500/20 text-amber-300'
+                            : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        外部代管 10%
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="number"
+                    step="any"
+                    min={0}
+                    max={30}
+                    value={Number((activeCase.incomeCap.partMgmtRate * 100).toFixed(2))}
+                    onChange={(e) =>
+                      updateIncomeCapField('partMgmtRate', Number(e.target.value) / 100)
                     }
                     className="w-full rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 font-mono text-slate-100"
                   />
