@@ -358,13 +358,9 @@ export function evaluatePropertyScore(
     verdictColor = 'rose';
   }
 
-  // Blend income-cap price with land-backed floor (for 透天厝) to give realistic max offer recommendation
-  const recommendedMaxPriceWan =
-    propCase.buildingType === '透天厝' && propCase.landPing > 20
-      ? Math.round(
-          Math.max(reasonableWan, Math.min(propCase.askingPriceWan * 0.82, reasonableWan * 1.18))
-        )
-      : Math.round(reasonableWan);
+  // Pure textbook Income Capitalization max offer price (NOI / Cap Rate - Renovation Cost)
+  // Always 100% synced with the Income Cap engine (no arbitrary land-backed multiplier).
+  const recommendedMaxPriceWan = Math.round(reasonableWan);
 
   const requiredDiscountPct =
     propCase.askingPriceWan > 0

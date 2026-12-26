@@ -668,9 +668,14 @@ export const DashboardOverview: React.FC<DashboardOverviewProps> = ({
             {/* 4 Key Verdict KPI Cards */}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <div className="rounded-xl border border-slate-800/90 bg-slate-950/60 p-3.5">
-                <div className="text-[11px] text-slate-400">建議最高出價（收益還原）</div>
+                <div className="text-[11px] text-slate-400">
+                  建議最高出價（純收益還原法）
+                </div>
                 <div className="mt-1 text-xl font-bold font-mono tabular-nums text-emerald-300">
                   {fmtWan(scoreResult.recommendedMaxPriceWan, 0)}
+                </div>
+                <div className="mt-0.5 text-[10px] text-slate-500 font-mono tabular-nums">
+                  NOI÷Cap {(activeIncomeCapResult.partition.incomeValue / 10000).toFixed(0)}萬 − 裝潢 {(activeIncomeCapResult.partition.renoCost / 10000).toFixed(0)}萬
                 </div>
                 <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
                   開價 {fmtWan(activeCase.askingPriceWan, 0)}（
